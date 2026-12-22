@@ -1,7 +1,7 @@
 // Oberfläche: verbindet Spiellogik, Szene und Bedienelemente.
 import * as E from './economy.js';
 import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS, ATTACKS, FLAVOURS, PLACES, SEASONS } from './data.js';
-import { createScene } from './scene.js';
+import { createScene, createArt, spotOf } from './scene.js';
 
 const SAVE_KEY = 'spezi-tycoon';
 const $ = (id) => document.getElementById(id);
@@ -32,7 +32,8 @@ let state = E.loadGame(saved);
 let buyAmount = 1;
 
 // ---------- Aufbau ----------
-const scene = createScene($('scene'), reduced);
+const paintArt = createArt($('art'));
+const scene = createScene($('scene'), $('map'), reduced, { onPick: pick, onHero: fill });
 const cards = [];
 
 function addCard(parent, name, desc, onBuy) {
@@ -48,13 +49,29 @@ function addCard(parent, name, desc, onBuy) {
 
 const amountFor = (id) => (buyAmount === 'max' ? Math.max(1, E.maxAffordable(state, id)) : buyAmount);
 
+const ITEMS = [...PRODUCERS, ...CHANNELS];
+function buyItem(item) {
+  const before = E.nextMilestone(state, item.id);
+  const n = amountFor(item.id);
+  if (!E.buy(state, item.id, n)) return;
+  blip(220);
+  scene.show(item.id, `+${n}`);
+  if (E.nextMilestone(state, item.id) !== before) { say(`${item.name}: ${before} Stück! Leistung verdoppelt.`, true); scene.burst(14); }
+}
+function buyUpgrade(u) {
+  if (!E.buyUpgrade(state, u.id)) return;
+  blip(330);
+  say(`${u.name}: ${u.desc}.`);
+  render();
+  scene.show(spotOf(u.id), 'Neu!');
+}
+// Nur bis zur nächsten unbekannten Stufe zeigen, damit es etwas zu entdecken gibt.
+const isKnown = (list, i) => i < 2 || [i, i - 1, i - 2].some((k) => E.owned(state, list[k].id));
+
 for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 'sell', 'Verkäufe']]) {
   list.forEach((item, i) => {
     const c = addCard($(box).querySelector('.list'), item.name, '', () => {
-      const before = E.nextMilestone(state, item.id);
-      if (!E.buy(state, item.id, amountFor(item.id))) return;
-      blip(220);
-      if (E.nextMilestone(state, item.id) !== before) { say(`${item.name}: ${before} Stück! Leistung verdoppelt.`, true); scene.burst(14); }
+      buyItem(item);
     });
     c.d.textContent = `+${num(item.rate, 1)} ${unit} pro s. ${item.desc}`;
     const track = document.createElement('i');
@@ -64,8 +81,7 @@ for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 
     cards.push(() => {
       const n = amountFor(item.id);
       const cost = E.priceOf(state, item.id, n);
-      // Nur bis zur nächsten unbekannten Stufe zeigen, damit es etwas zu entdecken gibt.
-      c.el.hidden = i > 1 && !E.owned(state, item.id) && !E.owned(state, list[i - 1].id) && !E.owned(state, list[i - 2].id);
+      c.el.hidden = !isKnown(list, i);
       const own = E.owned(state, item.id);
       const goal = E.nextMilestone(state, item.id);
       c.n.textContent = own || '';
@@ -82,7 +98,7 @@ for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 
 }
 for (const u of UPGRADES) {
   const c = addCard($('improve').querySelector('.list'), u.name, u.desc, () => {
-    if (E.buyUpgrade(state, u.id)) { blip(330); say(`${u.name} eingeführt.`); }
+    buyUpgrade(u);
   });
   c.cost.textContent = eur(u.cost);
   c.n.remove();
@@ -117,6 +133,7 @@ for (const f of FLAVOURS) {
     const isNew = !state.flavours.includes(f.id);
     if (!E.pickFlavour(state, f.id)) return;
     blip(300);
+    scene.show('hero');
     if (isNew) { say(`Neu im Sortiment: ${f.name}!`, true); scene.burst(20); }
   });
   const text = p.el.querySelector('.d');
@@ -138,7 +155,6 @@ for (const pl of PLACES) {
     if (!E.visitPlace(state, pl.id)) return;
     blip(260);
     if (isNew) { say(`Werk ${pl.name} eröffnet! Produktion und Nachfrage steigen.`, true, 7); scene.burst(40); }
-    document.querySelector('.stage').scrollIntoView({ block: 'end', behavior: reduced ? 'auto' : 'smooth' });
   });
   cards.push(() => {
     const has = state.places.includes(pl.id);
@@ -215,13 +231,32 @@ function fill() {
     scene.pop(`+${num(n)}`);
     scene.burst(1);
     blip(420 + Math.random() * 120);
-    if (!reduced) scene.hero.animate([{ transform: 'none' }, { transform: 'scale(1.07,.93)' }, { transform: 'scale(.97,1.04)' }, { transform: 'none' }], 200);
+    scene.squeeze();
   } else say('Das Lager ist voll. Erst verkaufen, dann abfüllen.');
   render();
 }
 $('fill').onclick = fill;
 $('fill').onkeydown = (e) => { if (e.repeat) e.preventDefault(); }; // Dauerdruck auf Enter wäre ein Gratis-Autoklicker
-scene.hero.addEventListener('pointerdown', fill);
+
+// Angetipptes Gebäude: kleine Tafel mit Ausbau direkt auf der Karte
+let chosen = null;
+function pick(id) {
+  const u = UPGRADES.find((x) => x.id === id);
+  if (u) { say(`${u.name}: ${u.desc}.`); scene.show(id); return; }
+  chosen = ITEMS.find((x) => x.id === id) ?? null;
+  if (chosen) showTab(PRODUCERS.includes(chosen) ? 'produce' : 'sell');
+  if (id === 'office') say(`${state.company}: ${num(Math.floor(state.sold))} Flaschen verkauft.`);
+  scene.select(chosen?.id);
+  render();
+}
+const upgradeFor = (item) => UPGRADES.find((u) => u.mul?.['item:' + item.id]);
+$('inspectClose').onclick = () => { pick(null); $('fill').focus({ preventScroll: true }); };
+$('inspectBuy').onclick = () => { buyItem(chosen); render(); };
+$('inspectUp').onclick = () => buyUpgrade(upgradeFor(chosen));
+const zoom = (f) => { const z = scene.zoomBy(f); $('zoomOut').disabled = z <= 1; $('zoomIn').disabled = z >= 3; };
+$('zoomIn').onclick = () => zoom(1.5);
+$('zoomOut').onclick = () => zoom(1 / 1.5);
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--controls', e.target.offsetHeight + 'px')).observe(document.querySelector('.controls'));
 
 $('company').oninput = (e) => { state.company = e.target.value; };
 $('company').onchange = (e) => { if (!e.target.value.trim()) e.target.value = state.company = E.newGame().company; };
@@ -233,7 +268,7 @@ $('counterBtn').onclick = () => {
   if (E.counter(state)) { say(`${rival.name} zieht sich zurück. Einige Kunden bleiben bei dir.`); blip(300); }
   render();
 };
-$('orderBtn').onclick = () => { E.acceptOrder(state); render(); };
+$('orderBtn').onclick = () => { if (E.acceptOrder(state)) say('Bestellung angenommen. Der übrige Verkauf pausiert, bis sie gepackt ist.'); render(); };
 for (const b of document.querySelectorAll('[data-amount]')) {
   b.onclick = () => {
     buyAmount = b.dataset.amount === 'max' ? 'max' : +b.dataset.amount;
@@ -242,6 +277,7 @@ for (const b of document.querySelectorAll('[data-amount]')) {
   };
 }
 function showTab(tab) {
+  document.querySelector('main').dataset.show = tab;
   document.querySelector('.shop').dataset.show = tab;
   for (const x of document.querySelectorAll('[data-tab]')) x.setAttribute('aria-pressed', x.dataset.tab === tab);
 }
@@ -258,6 +294,7 @@ $('ipoBtn').onclick = () => {
     const next = E.goPublic(state);
     if (!next) return;
     state = next;
+    pick(null);
     save();
     showTab('produce');
     syncInputs();
@@ -268,6 +305,7 @@ $('ipoBtn').onclick = () => {
 };
 $('reset').onclick = () => ask('Firma auflösen?', 'Geld, Maschinen, Aktien und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.', 'Auflösen', 'Weitermachen', () => {
   state = E.newGame();
+  pick(null);
   showTab('produce');
   save();
   syncInputs();
@@ -275,6 +313,7 @@ $('reset').onclick = () => ask('Firma auflösen?', 'Geld, Maschinen, Aktien und 
 });
 
 // ---------- Anzeige ----------
+let artSeason = -1;
 const set = (id, text) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
 const bar = (id, part) => { $(id).style.transform = `scaleX(${Math.min(1, Math.max(0, part || 0))})`; };
 
@@ -320,7 +359,7 @@ function render() {
   if (s.order) {
     const o = s.order;
     set('orderTitle', `${o.buyer} bestellt ${num(o.amount)} Flaschen.`);
-    set('orderText', o.accepted ? `Verpackt: ${num(Math.floor(o.filled))}. Noch ${Math.ceil(o.left)} s.` : `${NF[2].format(o.price)} € pro Stück, Lieferfrist noch ${Math.ceil(o.left)} s. Der übrige Verkauf pausiert solange.`);
+    set('orderText', o.accepted ? `Verpackt: ${num(Math.floor(o.filled))}. Noch ${Math.ceil(o.left)} s.` : `${NF[2].format(o.price)} € pro Stück, noch\u00a0${Math.ceil(o.left)}\u00a0s.`);
     bar('orderBar', o.accepted ? o.filled / o.amount : o.left / E.ORDER_SECONDS);
     $('orderBtn').disabled = o.accepted;
     set('orderBtn', o.accepted ? 'Wird gepackt' : 'Annehmen');
@@ -363,7 +402,26 @@ function render() {
 
   set('totals', `${num(Math.floor(s.sold))} Flaschen verkauft, ${eur(s.earned)} verdient.${storageOk ? '' : ' Achtung: Dieser Browser speichert den Spielstand nicht.'}`);
   for (const update of cards) update();
-  scene.sync(s);
+
+  $('inspect').hidden = !chosen;
+  if (chosen) {
+    const n = amountFor(chosen.id);
+    const own = E.owned(s, chosen.id);
+    const next = E.nextMilestone(s, chosen.id);
+    const cost = E.priceOf(s, chosen.id, n);
+    const u = upgradeFor(chosen);
+    set('inspectName', chosen.name + (own ? ` ${own}` : ''));
+    set('inspectText', own ? `Zusammen +${num(own * E.unitRate(s, chosen), 1)} ${PRODUCERS.includes(chosen) ? 'Flaschen' : 'Verkäufe'} pro s.${next ? ` Noch ${next - own} bis zur Verdopplung.` : ''}` : `${chosen.desc}.`);
+    set('inspectBuy', `${own ? 'Ausbauen' : 'Bauen'}${n > 1 ? ` ${n}×` : ''}: ${eur(cost)}`);
+    $('inspectBuy').disabled = s.money < cost;
+    $('inspectUp').hidden = !own || !u || s.upgrades.includes(u.id);
+    if (u) set('inspectUp', `${u.name}: ${eur(u.cost)}`);
+    $('inspectUp').disabled = !u || s.money < u.cost;
+  }
+  const known = new Set([PRODUCERS, CHANNELS].flatMap((list) => list.filter((_, i) => isKnown(list, i)).map((x) => x.id)));
+  scene.sync(s, known, new Set(ITEMS.filter((x) => s.money >= E.priceOf(s, x.id)).map((x) => x.id)));
+  const now = SEASONS.indexOf(E.season(s));
+  if (now !== artSeason) paintArt(artSeason = now);
 }
 
 // ---------- Ablauf ----------

@@ -27,8 +27,10 @@ Kein Build-Schritt, keine Abhängigkeiten. Der Ordner läuft unverändert auf je
 | --- | --- |
 | `js/data.js` | Maschinen, Vertrieb, Verbesserungen, Konkurrenz, Sorten, Standorte, Ziele, Ereignisse und alle Balancing-Werte |
 | `js/economy.js` | Spiellogik ohne Oberfläche |
-| `js/scene.js` | der gezeichnete Fabrikhof (SVG) |
-| `js/backdrops.js` | Kulissen der Standorte |
+| `js/scene.js` | die Karte: Aufbau, Bewegung, Zoom |
+| `js/buildings.js` | Zeichnungen aller Gebäude, Verbesserungen und Landschaften |
+| `js/iso.js` | Zeichenwerkzeug für die Ansicht von schräg oben |
+| `js/backdrops.js` | Postkarten der Standorte |
 | `js/main.js` | Bedienung, Anzeige, Speichern |
 
 Schriften: Shrikhand und Outfit, Lizenzen in `fonts/`.

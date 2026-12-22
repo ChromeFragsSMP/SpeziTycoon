@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Spezi Tycoon</title>
-<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies. Later come soda flavours, factory sites from Hamburg to the Moon, and a stock market restart. Orange 1970s look with an illustrated factory yard.">
+<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies. Later come soda flavours, factory sites from Hamburg to the Moon, and a stock market restart. Orange 1970s look with an isometric factory map on which every machine, shop and upgrade appears.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -17,26 +17,35 @@
   </dl>
 </header>
 
+<svg id="art" width="0" height="0" aria-hidden="true"></svg>
 <main>
-  <section class="stage" aria-label="Fabrikhof">
-    <svg id="scene" viewBox="0 0 1200 460" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
-    <div class="season"><b id="season"></b><i><u id="seasonBar"></u></i></div>
-    <p class="ticker" id="ticker" role="status"></p>
-    <button id="fill" class="big">Flasche abfüllen <small id="fillInfo"></small></button>
-  </section>
-
+  <div class="yard">
+    <section class="stage" aria-label="Firmengelände">
+      <div class="map" id="map"><svg id="scene" aria-hidden="true"></svg></div>
+      <div class="season"><b id="season"></b><i><u id="seasonBar"></u></i></div>
+      <p class="ticker" id="ticker" role="status"></p>
+      <div class="zoom"><button id="zoomIn" aria-label="Karte vergrößern">+</button><button id="zoomOut" aria-label="Karte verkleinern" disabled>−</button></div>
+      <button id="fill" class="big">Flasche abfüllen <small id="fillInfo"></small></button>
+      <div class="inspect" id="inspect" hidden>
+        <button id="inspectClose" aria-label="Schließen">×</button>
+        <h2 id="inspectName"></h2>
+        <p id="inspectText"></p>
+        <button class="buy" id="inspectBuy"></button>
+        <button class="buy up" id="inspectUp"></button>
+      </div>
+    </section>
+    <div class="alerts">
   <section class="order" id="order" hidden>
     <p><b id="orderTitle"></b> <span id="orderText"></span></p>
     <i><u id="orderBar"></u></i>
     <button id="orderBtn">Annehmen</button>
   </section>
-
   <section class="order attack" id="attack" hidden>
     <p><b id="attackName"></b> <span id="attackText"></span></p>
     <i><u id="attackBar"></u></i>
     <button id="counterBtn"></button>
   </section>
-
+    </div>
   <section class="controls">
     <div>
       <h2>Rezept</h2>
@@ -61,8 +70,12 @@
       <p id="adInfo"></p>
     </div>
   </section>
+  </div>
 
+  <div class="side">
+    <div class="goal"><h2>Nächstes Ziel</h2><p id="goalText"></p><i><u id="goalBar"></u></i><p id="goalInfo"></p></div>
   <nav role="group" aria-label="Bereich">
+    <button data-tab="run" id="runTab" aria-pressed="false">Betrieb</button>
     <button data-tab="produce" aria-pressed="true">Produktion</button>
     <button data-tab="sell" aria-pressed="false">Vertrieb</button>
     <button data-tab="improve" aria-pressed="false">Ausbau</button>
@@ -72,7 +85,6 @@
   </nav>
 
   <div class="shop" data-show="produce">
-    <div class="goal"><h2>Nächstes Ziel</h2><p id="goalText"></p><i><u id="goalBar"></u></i><p id="goalInfo"></p></div>
     <div class="amount" role="group" aria-label="Kaufmenge">
       <span>Kaufmenge</span>
       <button data-amount="1" aria-pressed="true">1</button><button data-amount="10" aria-pressed="false">10</button><button data-amount="max" aria-pressed="false">Max.</button>
@@ -101,12 +113,12 @@
       </div>
     </section>
   </div>
-</main>
-
-<footer>
+  <footer>
   <p id="totals"></p>
   <p><button id="sound" aria-pressed="false">Ton einschalten</button> <button id="reset">Neu anfangen</button></p>
 </footer>
+  </div>
+</main>
 
 <dialog id="dialog"><h2></h2><p></p><form method="dialog"><button value="no" id="dlgNo"></button><button value="yes" id="dlgYes"></button></form></dialog>
 <script type="module" src="js/main.js"></script>
