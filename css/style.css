@@ -90,7 +90,22 @@ nav button[aria-pressed=true]{background:var(--orange);color:var(--cola)}
 .item .n{font:400 24px/1 var(--display);text-align:right}
 .item .cost{font-weight:700;text-align:right;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}
 .item:not(:disabled) .cost{color:#b3121f}
-#market{grid-column:1/-1}
+#market,#places,#flavours{grid-column:1/-1}
+#flavours .list,#places .list{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.pick{display:flex;flex-direction:column;text-align:left;padding:0 0 12px;background:var(--foam);box-shadow:0 3px 0 var(--deep);overflow:hidden;line-height:1.25}
+.pick>*{padding-inline:12px}
+.pick svg{display:block;width:100%;padding:0;margin-bottom:10px}
+.pick b{font-size:17px}.pick span{font-size:14px}
+.pick .cost{margin-top:auto;padding-top:8px;font-weight:700;font-size:15px;color:#b3121f}
+.pick:not(:disabled):hover{background:#fff}
+.pick:disabled{background:#ffc377;box-shadow:none}.pick:disabled .cost{color:var(--cola)}
+.pick[aria-pressed=true]{background:var(--cola);color:var(--foam)}.pick[aria-pressed=true] .cost{color:var(--sun)}
+.pick.far svg{filter:grayscale(.75) opacity(.6)}
+.ipo{margin-top:20px;background:var(--cola);color:var(--foam);border-radius:12px;padding:18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 24px;align-items:center}
+.ipo h2{color:var(--sun);margin:0}
+.ipo button{background:var(--sun);color:var(--cola);font-weight:700;padding:0 22px}
+.ipo button:disabled{background:#fff3d92e;color:var(--foam)}
+.item i{grid-column:1/-1;height:5px;margin-top:6px}
 #market .list{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px clamp(20px,3vw,44px)}
 .shares{display:flex;height:52px;border-radius:12px;overflow:hidden;margin-bottom:12px;color:#fff;font-weight:700}
 .shares div{flex:0 0 auto;display:flex;align-items:center;padding-left:12px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
@@ -113,14 +128,15 @@ dialog button{background:#3b161022;padding:0 20px;font-weight:600}
 
 @media(max-width:899px){
   .controls{grid-template-columns:repeat(2,minmax(0,1fr))}
-  nav{display:flex}
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #flavours .list,#places .list{grid-template-columns:repeat(3,minmax(0,1fr))}
   .shop{grid-template-columns:minmax(0,1fr)}
   .shop>section{display:none}
   .goal,.amount{grid-row:auto;grid-column:1}
-  .shop[data-show=produce] #produce,.shop[data-show=sell] #sell,.shop[data-show=improve] #improve,.shop[data-show=market] #market{display:block}
+  .shop[data-show=produce] #produce,.shop[data-show=sell] #sell,.shop[data-show=improve] #improve,.shop[data-show=market] #market,.shop[data-show=flavours] #flavours,.shop[data-show=places] #places{display:block}
   #market .list{grid-template-columns:minmax(0,1fr)}
-  .shop[data-show=improve] .amount,.shop[data-show=market] .amount{display:none}
-  .shop section:not(#market)>h2:first-child{display:none}
+  .shop[data-show=improve] .amount,.shop[data-show=market] .amount,.shop[data-show=flavours] .amount,.shop[data-show=places] .amount{display:none}
+  .shop section:not(#market,#places,#flavours)>h2:first-child{display:none}
 }
 @media(max-width:560px){
   .controls{grid-template-columns:minmax(0,1fr);gap:14px}
@@ -128,7 +144,8 @@ dialog button{background:#3b161022;padding:0 20px;font-weight:600}
   .order{grid-template-columns:minmax(0,1fr) auto}.order i{grid-column:1/-1;grid-row:2}
   header dl{width:100%;justify-content:space-between}
   .firm{flex-basis:100%}
-  nav{gap:4px}nav button{padding-inline:4px;font-size:15px;flex:1 1 auto}
+  #flavours .list,#places .list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ipo{grid-template-columns:minmax(0,1fr)}
   .season{width:104px}.ticker{font-size:15px;max-width:calc(100% - 148px)}
 }
 @media(prefers-reduced-motion:no-preference){

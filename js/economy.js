@@ -1,6 +1,7 @@
 // Reine Spiellogik: kein DOM, kein Speicher. Zufall kommt als rng von außen, damit Tests reproduzierbar sind.
 import {
   PRODUCERS, CHANNELS, UPGRADES, SEASONS, EVENTS, GOALS, BUYERS, RIVALS, ATTACKS,
+  FLAVOURS, FLAVOUR_BONUS, PLACES, MILESTONES,
   COST_GROWTH, BASE_INGREDIENT_COST, SEASON_SECONDS,
 } from './data.js';
 
@@ -8,6 +9,8 @@ export const AD_SECONDS = 30;
 export const AD_COOLDOWN = 90;
 export const ORDER_SECONDS = 40;
 const SHARE_INERTIA = 60; // Sekunden, in denen Kunden größtenteils umgewöhnt sind
+export const STOCK_BONUS = 0.05; // je Aktie
+export const IPO_FROM = 1e14; // Gewinn, ab dem die Börse sich interessiert
 const MAX_OFFLINE_SECONDS = 4 * 3600;
 const OFFLINE_EFFICIENCY = 0.5;
 
@@ -16,13 +19,16 @@ const ITEMS = [...PRODUCERS, ...CHANNELS];
 
 export function newGame() {
   return {
-    version: 2,
+    version: 3,
     company: 'Mein Spezi-Werk',
     money: 0, stock: 0, time: 0,
     price: 1, mix: 50,
     taste: 56, tasteTarget: 56,
     own: { stand: 1 },
     upgrades: [],
+    flavours: ['original'], flavour: 'original',
+    places: ['alpen'], place: 'alpen', // place ist nur die Kulisse, wirksam sind alle
+    stocks: 0, ipos: 0, // Aktien überdauern den Börsengang
     goal: 0,
     sold: 0, earned: 0, clicks: 0, ads: 0, orders: 0,
     adLeft: 0, adCooldown: 0,
@@ -34,31 +40,54 @@ export function newGame() {
 
 // Position der Ziele aus Version 1 in der heutigen Liste
 const GOALS_V1 = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 17, 18];
+// In Version 3 kam an Position 11 das Sortenziel hinzu.
+const fromV2 = (goal) => (goal >= 11 ? goal + 1 : goal);
 
 /** Ergänzt fehlende Felder, damit ältere Spielstände nach Updates weiter laden. */
 export function loadGame(raw) {
   if (!raw || typeof raw !== 'object' || !Number.isFinite(raw.money)) return newGame();
   const s = { ...newGame(), ...raw };
-  if (raw.version === 1) s.goal = GOALS_V1[raw.goal] ?? 0;
-  s.version = 2;
+  if (raw.version === 1) s.goal = fromV2(GOALS_V1[raw.goal] ?? 0);
+  if (raw.version === 2) s.goal = fromV2(raw.goal);
+  s.version = 3;
   s.own = { ...raw.own };
-  s.upgrades = (raw.upgrades || []).filter((id) => UPGRADES.some((u) => u.id === id));
+  const known = (ids, list) => (Array.isArray(ids) ? ids : []).filter((id) => list.some((x) => x.id === id));
+  s.upgrades = known(raw.upgrades, UPGRADES);
+  s.flavours = [...new Set(['original', ...known(raw.flavours, FLAVOURS)])];
+  s.places = [...new Set(['alpen', ...known(raw.places, PLACES)])];
+  if (!s.flavours.includes(s.flavour)) s.flavour = 'original';
+  if (!s.places.includes(s.place)) s.place = 'alpen';
   return s;
 }
 
 export const owned = (s, id) => s.own[id] || 0;
-export const hasFlag = (s, flag) => UPGRADES.some((u) => u.flag === flag && s.upgrades.includes(u.id));
+const byId = (list) => new Map(list.map((x) => [x.id, x]));
+const UPGRADE = byId(UPGRADES);
+const FLAVOUR = byId(FLAVOURS);
+const PLACE = byId(PLACES);
+export const hasFlag = (s, flag) => s.upgrades.some((id) => UPGRADE.get(id).flag === flag);
 export const season = (s) => SEASONS[Math.floor(s.time / SEASON_SECONDS) % SEASONS.length];
 export const seasonProgress = (s) => (s.time % SEASON_SECONDS) / SEASON_SECONDS;
 
 function multiplier(s, key) {
   let m = 1;
-  for (const u of UPGRADES) if (u.mul?.[key] && s.upgrades.includes(u.id)) m *= u.mul[key];
+  for (const id of s.upgrades) m *= UPGRADE.get(id).mul?.[key] ?? 1;
+  m *= FLAVOUR.get(s.flavour).mul?.[key] ?? 1;
+  if (key === 'production' || key === 'demand') {
+    for (const id of s.places) m *= PLACE.get(id).factor;
+    m *= 1 + s.stocks * STOCK_BONUS;
+  }
   const e = s.event && EVENTS.find((x) => x.id === s.event.id);
   return m * (e?.mul[key] ?? 1);
 }
 
-const sumRates = (s, list) => list.reduce((t, x) => t + owned(s, x.id) * x.rate, 0);
+/** Leistung eines einzelnen Stücks, samt Verdopplungen durch Stückzahl. */
+export const unitRate = (s, item) => item.rate * multiplier(s, 'item:' + item.id)
+  * 2 ** MILESTONES.filter((m) => owned(s, item.id) >= m).length;
+export const nextMilestone = (s, id) => MILESTONES.find((m) => owned(s, id) < m);
+export const worth = (s) => multiplier(s, 'worth');
+
+const sumRates = (s, list) => list.reduce((t, x) => (owned(s, x.id) ? t + owned(s, x.id) * unitRate(s, x) : t), 0);
 
 export const production = (s) => sumRates(s, PRODUCERS) * multiplier(s, 'production');
 export const ingredientCost = (s) => BASE_INGREDIENT_COST * multiplier(s, 'cost');
@@ -69,13 +98,56 @@ export const storage = (s) => (100 + 30 * production(s)) * multiplier(s, 'storag
 export const appeal = (s) => clamp(1.3 - ((s.mix - s.taste) / 20) ** 2, 0.35, 1.3);
 export const priceFactor = (s) => Math.exp(-1.1 * (s.price / multiplier(s, 'worth') - 1));
 
+const seasonIndex = (s) => SEASONS.indexOf(season(s));
+export const flavourFactor = (s) => FLAVOUR.get(s.flavour).seasons[seasonIndex(s)] * (1 + (s.flavours.length - 1) * FLAVOUR_BONUS);
+
+/** Wählt eine vorhandene Sorte oder kauft sie und stellt gleich darauf um. */
+export function pickFlavour(s, id) {
+  const f = FLAVOUR.get(id);
+  if (!s.flavours.includes(id)) {
+    if (s.money < f.cost) return false;
+    s.money -= f.cost;
+    s.flavours.push(id);
+  }
+  s.flavour = id;
+  return true;
+}
+
+function bestFlavour(s) {
+  // Eine höhere Zahlungsbereitschaft zählt ungefähr so viel wie entsprechend mehr Kundschaft.
+  const value = (id) => FLAVOUR.get(id).seasons[seasonIndex(s)] * (FLAVOUR.get(id).mul?.worth ?? 1);
+  return s.flavours.reduce((a, b) => (value(b) > value(a) ? b : a));
+}
+
+/** Reist an einen vorhandenen Standort oder eröffnet ihn. */
+export function visitPlace(s, id) {
+  const p = PLACE.get(id);
+  if (!s.places.includes(id)) {
+    if (s.money < p.cost) return false;
+    s.money -= p.cost;
+    s.places.push(id);
+  }
+  s.place = id;
+  return true;
+}
+
+/** Aktien, die ein Börsengang jetzt brächte. */
+export const stocksOnOffer = (s) => Math.floor(10 * (s.earned / IPO_FROM) ** 0.3) * (s.earned >= IPO_FROM ? 1 : 0);
+
+/** Neuanfang mit dauerhaftem Bonus. Ziele, Firmenname und Aktien bleiben. */
+export function goPublic(s) {
+  const gain = stocksOnOffer(s);
+  if (!gain) return null;
+  return { ...newGame(), company: s.company, goal: s.goal, stocks: s.stocks + gain, ipos: s.ipos + 1 };
+}
+
 /** 1 bei einem Viertel des Marktes, 2,2 beim Monopol. */
 export const shareFactor = (s) => (s.rivals ? 0.6 + 1.6 * s.share : 1);
 const attackOf = (s) => s.attack && ATTACKS.find((a) => a.id === s.attack.type);
 
 export function demand(s) {
   return sumRates(s, CHANNELS) * multiplier(s, 'demand') * appeal(s) * priceFactor(s)
-    * season(s).demand * (s.adLeft > 0 ? 2 : 1)
+    * season(s).demand * flavourFactor(s) * (s.adLeft > 0 ? 2 * multiplier(s, 'ad') : 1)
     * shareFactor(s) * (attackOf(s)?.demand ?? 1);
 }
 
@@ -184,7 +256,7 @@ export function takeOver(s, id) {
   return true;
 }
 
-export const counterCost = (s) => Math.round(adCost(s) * 0.6);
+export const counterCost = (s) => Math.round(adCost(s) * 0.6 * multiplier(s, 'counter'));
 
 /** Beendet einen Angriff und holt dem Angreifer bis zu drei Prozentpunkte ab. */
 export function counter(s) {
@@ -230,6 +302,7 @@ function runMarket(s, dt, rng, news) {
 
 export function goalValue(s, metric) {
   if (metric === 'share') return s.rivals ? Math.round(s.share * 100) : 0;
+  if (metric === 'flavours' || metric === 'places') return s[metric].length;
   return metric.startsWith('own:') ? owned(s, metric.slice(4)) : s[metric];
 }
 
@@ -267,6 +340,7 @@ export function tick(s, dt, rng = Math.random) {
   s.adLeft = Math.max(0, s.adLeft - dt);
   s.adCooldown = Math.max(0, s.adCooldown - dt);
   if (hasFlag(s, 'autoAd')) startAd(s);
+  if (hasFlag(s, 'autoFlavour')) s.flavour = bestFlavour(s);
 
   if (s.event) {
     s.event.left -= dt;
@@ -281,7 +355,7 @@ export function tick(s, dt, rng = Math.random) {
   if (!s.order && (s.nextOrder -= dt) <= 0) {
     // Höchstens 26 Sekunden Produktion bei 40 Sekunden Frist: machbar, auch mit leerem Lager.
     const amount = Math.floor(Math.max(15, production(s) * (12 + rng() * 14)));
-    s.order = { buyer: BUYERS[Math.floor(rng() * BUYERS.length)], amount, price: +(s.price * 1.6 + 0.2).toFixed(2), left: ORDER_SECONDS, filled: 0, accepted: false };
+    s.order = { buyer: BUYERS[Math.floor(rng() * BUYERS.length)], amount, price: +((s.price * 1.6 + 0.2) * multiplier(s, 'order')).toFixed(2), left: ORDER_SECONDS, filled: 0, accepted: false };
     s.nextOrder = 60 + rng() * 60;
     news.push({ type: 'order', text: 'Großbestellung eingetroffen.' });
   }
@@ -299,7 +373,7 @@ export function tick(s, dt, rng = Math.random) {
 export function applyOffline(s, seconds) {
   const secs = clamp(seconds || 0, 0, MAX_OFFLINE_SECONDS);
   const calm = { ...s, event: null, adLeft: 0, attack: null };
-  const n = Math.min(production(calm), demand(calm)) * secs * OFFLINE_EFFICIENCY;
+  const n = Math.min(production(calm), demand(calm)) * secs * (hasFlag(s, 'fullOffline') ? 1 : OFFLINE_EFFICIENCY);
   const profit = Math.max(0, n * margin(calm));
   s.money += profit;
   s.earned += profit;

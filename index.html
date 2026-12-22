@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Spezi Tycoon</title>
-<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies for market share. Orange 1970s look with an illustrated factory yard.">
+<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies. Later come soda flavours, factory sites from Hamburg to the Moon, and a stock market restart. Orange 1970s look with an illustrated factory yard.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -67,6 +67,8 @@
     <button data-tab="sell" aria-pressed="false">Vertrieb</button>
     <button data-tab="improve" aria-pressed="false">Ausbau</button>
     <button data-tab="market" id="marketTab" aria-pressed="false" hidden>Markt</button>
+    <button data-tab="flavours" id="flavoursTab" aria-pressed="false" hidden>Sorten</button>
+    <button data-tab="places" id="placesTab" aria-pressed="false" hidden>Standorte</button>
   </nav>
 
   <div class="shop" data-show="produce">
@@ -75,6 +77,10 @@
       <span>Kaufmenge</span>
       <button data-amount="1" aria-pressed="true">1</button><button data-amount="10" aria-pressed="false">10</button><button data-amount="max" aria-pressed="false">Max.</button>
     </div>
+    <section id="flavours" hidden>
+      <h2>Sorten</h2>
+      <div class="list"></div>
+    </section>
     <section id="produce"><h2>Produktion</h2><div class="list"></div></section>
     <section id="sell"><h2>Vertrieb</h2><div class="list"></div></section>
     <section id="improve">
@@ -84,6 +90,15 @@
       <h2>Marktanteile</h2>
       <div class="shares" id="shares"></div>
       <div class="list"></div>
+    </section>
+    <section id="places" hidden>
+      <h2>Standorte</h2>
+      <div class="list"></div>
+      <div class="ipo" id="ipo">
+        <h2>Börsengang</h2>
+        <p id="ipoText"></p>
+        <button id="ipoBtn"></button>
+      </div>
     </section>
   </div>
 </main>

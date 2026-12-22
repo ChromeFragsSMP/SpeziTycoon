@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/economy.js';
-import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS } from '../js/data.js';
+import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS, FLAVOURS, PLACES } from '../js/data.js';
 
 function seeded(seed) {
   return () => {
@@ -134,17 +134,74 @@ test('Übernahme braucht Geld und Marktanteil, am Ende steht das Monopol', () =>
   assert.equal(s.attack, null);
 });
 
-test('Spielstand aus Version 1 behält sein Ziel', () => {
+test('Spielstand aus älteren Versionen behält sein Ziel', () => {
   const old = (goal) => { const s = { ...E.newGame(), version: 1, goal }; delete s.rivals; delete s.share; return E.loadGame(s); };
   assert.equal(GOALS[old(8).goal].text, 'Verkaufe 50.000 Flaschen');
   assert.equal(GOALS[old(13).goal].text, 'Starte den Export');
-  assert.equal(old(15).goal, GOALS.length);
-  assert.equal(E.loadGame({ ...E.newGame(), goal: 8 }).goal, 8);
+  assert.equal(GOALS[old(15).goal].text, 'Eröffne einen zweiten Standort');
+  assert.equal(GOALS[E.loadGame({ ...E.newGame(), version: 2, goal: 11 }).goal].text, 'Verkaufe 250.000 Flaschen');
+  assert.equal(E.loadGame({ ...E.newGame(), goal: 11 }).goal, 11);
+});
+
+test('Stückzahl und Einzelverbesserungen verdoppeln die Leistung', () => {
+  const s = E.newGame();
+  s.own.topf = 24;
+  assert.equal(E.production(s), 12);
+  s.own.topf = 25;
+  assert.equal(E.production(s), 25);
+  s.upgrades.push('toepfe');
+  assert.equal(E.production(s), 75);
+});
+
+test('Sorten: kaufen, wählen, zur Jahreszeit passend', () => {
+  const s = E.newGame();
+  assert.equal(E.pickFlavour(s, 'zitrone'), false);
+  assert.equal(s.flavour, 'original');
+  s.money = 4000;
+  assert.equal(E.pickFlavour(s, 'zitrone'), true);
+  assert.equal(s.money, 0);
+  s.time = 100; // Sommer
+  const lemon = E.demand(s);
+  E.pickFlavour(s, 'original');
+  assert.equal(s.money, 0);
+  assert.ok(lemon > E.demand(s));
+  s.upgrades.push('sommelier');
+  E.tick(s, 0.1, () => 0.5);
+  assert.equal(s.flavour, 'zitrone');
+});
+
+test('Standorte wirken alle zugleich, egal welcher zu sehen ist', () => {
+  const s = E.newGame();
+  s.own.topf = 2;
+  s.money = 1e15;
+  for (const p of PLACES) assert.equal(E.visitPlace(s, p.id), true);
+  const all = PLACES.reduce((m, p) => m * p.factor, 1);
+  assert.ok(Math.abs(E.production(s) - all) < 1e-6);
+  E.visitPlace(s, 'alpen');
+  assert.ok(Math.abs(E.production(s) - all) < 1e-6);
+});
+
+test('Börsengang behält Name, Ziele und Aktien, sonst nichts', () => {
+  const s = E.newGame();
+  assert.equal(E.goPublic(s), null);
+  Object.assign(s, { earned: E.IPO_FROM, money: 5, company: 'X', goal: 9, stocks: 3 });
+  const n = E.goPublic(s);
+  assert.equal(n.stocks, 13);
+  assert.equal(n.company, 'X');
+  assert.equal(n.goal, 9);
+  assert.equal(n.money, 0);
+  n.own.topf = 2;
+  assert.ok(Math.abs(E.production(n) - (1 + 13 * E.STOCK_BONUS)) < 1e-9);
+});
+
+test('beschädigte Sorten und Standorte im Spielstand werden bereinigt', () => {
+  const s = E.loadGame({ ...E.newGame(), flavours: ['quatsch'], flavour: 'quatsch', places: null, place: 'atlantis' });
+  assert.deepEqual([s.flavours, s.flavour, s.places, s.place], [['original'], 'original', ['alpen'], 'alpen']);
 });
 
 // Durchschnittlicher Spieler: klickt mäßig, kauft den Engpass, trifft den Geschmack nur ungefähr.
 export function playthrough(seed, maxSeconds, log) {
-  const s = E.newGame();
+  let s = E.newGame();
   const rng = seeded(seed);
   const times = [];
   for (let i = 0; i < maxSeconds * 5 && s.goal < GOALS.length; i++) {
@@ -166,6 +223,15 @@ export function playthrough(seed, maxSeconds, log) {
       E.acceptOrder(s);
       E.counter(s);
       for (const r of RIVALS) E.takeOver(s, r.id);
+      s.price = Math.round(E.worth(s) * 1.05 * 20) / 20;
+      for (const f of FLAVOURS) if (!s.flavours.includes(f.id)) E.pickFlavour(s, f.id);
+      const now = Math.floor(s.time / 90) % 4;
+      s.flavour = s.flavours.reduce((a, b) => {
+        const v = (id) => FLAVOURS.find((f) => f.id === id).seasons[now];
+        return v(b) > v(a) ? b : a;
+      });
+      for (const p of PLACES) if (!s.places.includes(p.id)) { E.visitPlace(s, p.id); break; }
+      if (s.goal === GOALS.length - 1 && E.stocksOnOffer(s)) s = E.goPublic(s);
     }
     for (const n of E.tick(s, 0.2, rng)) if (n.type === 'goal') { times.push(t); log?.(t, n.text); }
     assert.ok(s.money >= 0 && Number.isFinite(s.money));
@@ -178,6 +244,6 @@ test('das Spiel ist in vernünftiger Zeit durchspielbar', () => {
     const { s, times } = playthrough(seed, 3 * 3600);
     assert.equal(s.goal, GOALS.length);
     assert.ok(times[1] < 180, 'erste Maschinen in unter drei Minuten');
-    assert.ok(times.at(-1) > 20 * 60, 'nicht in ein paar Minuten vorbei');
+    assert.ok(times.at(-1) > 40 * 60, 'nicht in ein paar Minuten vorbei');
   }
 });

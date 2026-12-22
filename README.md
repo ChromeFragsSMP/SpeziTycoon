@@ -6,6 +6,9 @@ Browsergame: Du leitest deine eigene Spezi-Firma, vom Klapptisch bis zum Export.
 - **Verkaufen**: vom Straßenstand bis zur Supermarktkette
 - **Rezept und Preis**: Der Geschmack der Kunden ändert sich mit jeder Jahreszeit, ihre Kommentare geben Hinweise
 - **Konkurrenz**: Drei Firmen kämpfen um Marktanteile, greifen an und lassen sich übernehmen
+- **Sorten**: sechs Geschmacksrichtungen, jede mit eigener Lieblingsjahreszeit
+- **Standorte**: sechs Werke vom Alpenrand bis zum Mond, jedes mit eigener Kulisse
+- **Börsengang**: Neustart mit dauerhaftem Bonus
 - **Ereignisse, Werbespots und Großbestellungen**
 - Der Spielstand liegt im Browser (`localStorage`), Verdienst läuft bis zu vier Stunden offline weiter
 
@@ -22,9 +25,10 @@ Kein Build-Schritt, keine Abhängigkeiten. Der Ordner läuft unverändert auf je
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/data.js` | Maschinen, Vertrieb, Verbesserungen, Konkurrenz, Ziele, Ereignisse und alle Balancing-Werte |
+| `js/data.js` | Maschinen, Vertrieb, Verbesserungen, Konkurrenz, Sorten, Standorte, Ziele, Ereignisse und alle Balancing-Werte |
 | `js/economy.js` | Spiellogik ohne Oberfläche |
 | `js/scene.js` | der gezeichnete Fabrikhof (SVG) |
+| `js/backdrops.js` | Kulissen der Standorte |
 | `js/main.js` | Bedienung, Anzeige, Speichern |
 
 Schriften: Shrikhand und Outfit, Lizenzen in `fonts/`.

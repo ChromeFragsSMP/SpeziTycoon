@@ -1,6 +1,6 @@
 // Oberfläche: verbindet Spiellogik, Szene und Bedienelemente.
 import * as E from './economy.js';
-import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS, ATTACKS } from './data.js';
+import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS, ATTACKS, FLAVOURS, PLACES, SEASONS } from './data.js';
 import { createScene } from './scene.js';
 
 const SAVE_KEY = 'spezi-tycoon';
@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- Zahlen ----------
-const UNITS = [[1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];
+const UNITS = [[1e18, 'Trio.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];
 const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const NF = [nf(0), nf(1), nf(2)];
 function num(v, small = 0) {
@@ -51,15 +51,30 @@ const amountFor = (id) => (buyAmount === 'max' ? Math.max(1, E.maxAffordable(sta
 for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 'sell', 'Verkäufe']]) {
   list.forEach((item, i) => {
     const c = addCard($(box).querySelector('.list'), item.name, '', () => {
-      if (E.buy(state, item.id, amountFor(item.id))) blip(220);
+      const before = E.nextMilestone(state, item.id);
+      if (!E.buy(state, item.id, amountFor(item.id))) return;
+      blip(220);
+      if (E.nextMilestone(state, item.id) !== before) { say(`${item.name}: ${before} Stück! Leistung verdoppelt.`, true); scene.burst(14); }
     });
     c.d.textContent = `+${num(item.rate, 1)} ${unit} pro s. ${item.desc}`;
+    const track = document.createElement('i');
+    const fillEl = document.createElement('u');
+    track.append(fillEl);
+    c.el.append(track);
     cards.push(() => {
       const n = amountFor(item.id);
       const cost = E.priceOf(state, item.id, n);
       // Nur bis zur nächsten unbekannten Stufe zeigen, damit es etwas zu entdecken gibt.
       c.el.hidden = i > 1 && !E.owned(state, item.id) && !E.owned(state, list[i - 1].id) && !E.owned(state, list[i - 2].id);
-      c.n.textContent = E.owned(state, item.id) || '';
+      const own = E.owned(state, item.id);
+      const goal = E.nextMilestone(state, item.id);
+      c.n.textContent = own || '';
+      const text = own && goal
+        ? `+${num(E.unitRate(state, item), 1)} ${unit} pro s. Verdopplung ab ${goal} Stück.`
+        : `+${num(E.unitRate(state, item), 1)} ${unit} pro s. ${item.desc}`;
+      if (c.d.textContent !== text) c.d.textContent = text;
+      track.hidden = !own || !goal;
+      fillEl.style.transform = `scaleX(${goal ? own / goal : 1})`;
       c.cost.textContent = (n > 1 ? `${n}× ` : '') + eur(cost);
       c.el.disabled = state.money < cost;
     });
@@ -76,9 +91,61 @@ for (const u of UPGRADES) {
   c.cost.style.gridRow = '1 / 3';
   c.cost.style.gridColumn = 2;
   cards.push(() => {
-    const next = UPGRADES.filter((x) => !state.upgrades.includes(x.id)).slice(0, 5);
+    const next = UPGRADES.filter((x) => !state.upgrades.includes(x.id)).slice(0, 10);
     c.el.hidden = !next.includes(u);
     c.el.disabled = state.money < u.cost;
+  });
+}
+
+// Sorten und Standorte: Karten mit Bild
+function addPick(parent, art, name, desc, onPick) {
+  const el = document.createElement('button');
+  el.className = 'pick';
+  el.innerHTML = `${art}<b></b><span class="d"></span><span class="cost"></span>`;
+  el.querySelector('b').textContent = name;
+  el.querySelector('.d').textContent = desc;
+  el.onclick = () => { onPick(); render(); };
+  parent.append(el);
+  return { el, cost: el.querySelector('.cost') };
+}
+
+const percent = (f) => `${f > 1 ? '+' : '−'}${Math.round(Math.abs(f - 1) * 100)} %`;
+for (const f of FLAVOURS) {
+  const [a, b, c3] = f.colours;
+  const art = `<svg viewBox="0 0 200 130" aria-hidden="true" style="--l1:${a};--l2:${b};--l3:${c3}"><rect width="200" height="130" fill="${a}"/><path d="M0 84q50-40 100 0t100 0v46H0z" fill="${b}"/><use href="#b" x="78" y="10" width="44" height="146"/></svg>`;
+  const p = addPick($('flavours').querySelector('.list'), art, f.name, '', () => {
+    const isNew = !state.flavours.includes(f.id);
+    if (!E.pickFlavour(state, f.id)) return;
+    blip(300);
+    if (isNew) { say(`Neu im Sortiment: ${f.name}!`, true); scene.burst(20); }
+  });
+  const text = p.el.querySelector('.d');
+  cards.push(() => {
+    const has = state.flavours.includes(f.id);
+    const now = f.seasons[SEASONS.indexOf(E.season(state))];
+    const t = `${f.desc}. ${E.season(state).name}: ${now === 1 ? 'normale Nachfrage' : percent(now)}`;
+    if (text.textContent !== t) text.textContent = t;
+    p.el.setAttribute('aria-pressed', state.flavour === f.id);
+    p.el.disabled = !has && state.money < f.cost;
+    p.cost.textContent = state.flavour === f.id ? 'Wird abgefüllt' : has ? 'Umstellen' : eur(f.cost);
+  });
+}
+for (const pl of PLACES) {
+  const art = `<svg viewBox="330 90 460 290" aria-hidden="true"><use href="#bd-${pl.id}"/></svg>`;
+  const effect = pl.factor > 1 ? ` Alles mal ${pl.factor.toLocaleString('de-DE')}.` : '';
+  const p = addPick($('places').querySelector('.list'), art, pl.name, `${pl.desc.replace(/\.$/, '')}.${effect}`, () => {
+    const isNew = !state.places.includes(pl.id);
+    if (!E.visitPlace(state, pl.id)) return;
+    blip(260);
+    if (isNew) { say(`Werk ${pl.name} eröffnet! Produktion und Nachfrage steigen.`, true, 7); scene.burst(40); }
+    document.querySelector('.stage').scrollIntoView({ block: 'end', behavior: reduced ? 'auto' : 'smooth' });
+  });
+  cards.push(() => {
+    const has = state.places.includes(pl.id);
+    p.el.classList.toggle('far', !has);
+    p.el.setAttribute('aria-pressed', state.place === pl.id);
+    p.el.disabled = !has && state.money < pl.cost;
+    p.cost.textContent = state.place === pl.id ? 'Du bist hier' : has ? 'Hinreisen' : eur(pl.cost);
   });
 }
 
@@ -146,6 +213,7 @@ function fill() {
   const n = E.fillByHand(state);
   if (n > 0) {
     scene.pop(`+${num(n)}`);
+    scene.burst(1);
     blip(420 + Math.random() * 120);
     if (!reduced) scene.hero.animate([{ transform: 'none' }, { transform: 'scale(1.07,.93)' }, { transform: 'scale(.97,1.04)' }, { transform: 'none' }], 200);
   } else say('Das Lager ist voll. Erst verkaufen, dann abfüllen.');
@@ -184,7 +252,21 @@ $('sound').onclick = () => {
   $('sound').textContent = audio ? 'Ton ausschalten' : 'Ton einschalten';
   blip(440);
 };
-$('reset').onclick = () => ask('Firma auflösen?', 'Geld, Maschinen und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.', 'Auflösen', 'Weitermachen', () => {
+$('ipoBtn').onclick = () => {
+  const gain = E.stocksOnOffer(state);
+  ask('An die Börse?', `Du bekommst ${num(gain)} Aktien. Dafür beginnst du wieder am Klapptisch: Geld, Maschinen, Sorten und Standorte sind weg. Ziele und Aktien bleiben.`, 'Börsengang', 'Noch nicht', () => {
+    const next = E.goPublic(state);
+    if (!next) return;
+    state = next;
+    save();
+    showTab('produce');
+    syncInputs();
+    render();
+    scene.burst(50);
+    say('Die Glocke läutet. Zurück an den Klapptisch, aber mit Aktionären.', true, 8);
+  });
+};
+$('reset').onclick = () => ask('Firma auflösen?', 'Geld, Maschinen, Aktien und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.', 'Auflösen', 'Weitermachen', () => {
   state = E.newGame();
   showTab('produce');
   save();
@@ -208,7 +290,8 @@ function render() {
   const dem = E.demand(s);
   set('money', eur(s.money));
   set('rate', eur(E.profitRate(s)));
-  set('stock', `${num(Math.floor(s.stock + 1e-6))} / ${num(E.storage(s))}`);
+  const room = E.storage(s);
+  set('stock', room < 1e5 ? `${num(Math.floor(s.stock + 1e-6))} / ${num(room)}` : `${NF[0].format(Math.min(100, s.stock / room * 100))} % voll`);
   set('fillInfo', `+${num(E.clickYield(s))}`);
 
   set('season', E.season(s).name);
@@ -217,6 +300,8 @@ function render() {
   set('mixOut', `${s.mix} % Cola, ${100 - s.mix} % Orange`);
   $('tasteZone').hidden = !E.hasFlag(s, 'showTaste');
   $('tasteZone').style.left = `${s.taste}%`;
+  $('price').max = Math.max(3.5, Math.ceil(E.worth(s) * 2.5));
+  if (document.activeElement !== $('price')) $('price').value = s.price;
   const m = E.margin(s);
   set('priceOut', `${NF[2].format(s.price)} €, davon ${NF[2].format(m)} € Gewinn`);
 
@@ -229,7 +314,7 @@ function render() {
   const cost = E.adCost(s);
   $('ad').disabled = s.adCooldown > 0 || s.money < cost;
   set('ad', s.adLeft > 0 ? `Läuft noch ${Math.ceil(s.adLeft)} s` : s.adCooldown > 0 ? `Pause: ${Math.ceil(s.adCooldown)} s` : `Werbespot: ${eur(cost)}`);
-  set('adInfo', `Verdoppelt ${E.AD_SECONDS} Sekunden lang die Nachfrage.`);
+  set('adInfo', `${s.upgrades.includes('jingle') ? 'Verdreifacht' : 'Verdoppelt'} ${E.AD_SECONDS} Sekunden lang die Nachfrage.`);
 
   $('order').hidden = !s.order;
   if (s.order) {
@@ -251,6 +336,13 @@ function render() {
     set('counterBtn', `Kontern: ${eur(price)}`);
     $('counterBtn').disabled = s.money < price;
   }
+
+  $('flavours').hidden = $('flavoursTab').hidden = !E.owned(s, 'kiosk') && s.flavours.length < 2;
+  $('places').hidden = $('placesTab').hidden = !E.owned(s, 'halle') && s.places.length < 2 && !s.stocks;
+  const gain = E.stocksOnOffer(s);
+  $('ipoBtn').disabled = !gain;
+  set('ipoBtn', gain ? `${num(gain)} Aktien ausgeben` : 'Noch nicht möglich');
+  set('ipoText', `${s.stocks ? `Du hältst ${num(s.stocks)} Aktien: Produktion und Nachfrage +${num(s.stocks * E.STOCK_BONUS * 100)} %. ` : ''}Ein Börsengang startet die Firma neu und bringt Aktien, die Produktion und Nachfrage dauerhaft um je ${E.STOCK_BONUS * 100} % steigern.${gain ? '' : ` Möglich ab ${eur(E.IPO_FROM)} Gewinn.`}`);
 
   $('market').hidden = $('marketTab').hidden = !s.rivals;
   if (s.rivals) {
@@ -285,7 +377,8 @@ function handle(news) {
     if (n.type === 'goal') {
       say(`Ziel erreicht! Prämie: ${eur(n.reward)}`, true, 6);
       blip(520);
-      if (n.last) ask('Spezi-Baron!', `${state.company} hat 25 Millionen Flaschen verkauft und die gesamte Konkurrenz geschluckt. Das Kartellamt lässt grüßen.`, 'Weiter abfüllen');
+      scene.burst(24);
+      if (n.last) ask('Spezi-Baron!', `${state.company} hat jedes Ziel erreicht, vom Klapptisch über den Mond bis an die Börse. Mit jedem Börsengang geht es schneller.`, 'Weiter abfüllen');
     } else if (n.type === 'delivered') say(`${n.text} Gewinn: ${eur(n.reward)}`, true);
     else say(n.text, n.type === 'event' || n.type === 'attack', n.type === 'event' ? 8 : 5);
   }

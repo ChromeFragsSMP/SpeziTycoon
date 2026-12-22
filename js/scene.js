@@ -1,6 +1,7 @@
 // Der gezeichnete Fabrikhof. Bekommt den Spielstand und zeigt, was davon sichtbar ist.
 import { production, owned, seasonProgress, season } from './economy.js';
-import { SEASONS, RIVALS, ATTACKS } from './data.js';
+import { SEASONS, RIVALS, ATTACKS, FLAVOURS } from './data.js';
+import { BACKDROPS, backdropSvg, skyDefs } from './backdrops.js';
 
 const BELT_Y = 402;
 // Gezeichnet wird für 1200 × 460. Breitere Fenster zeigen links und rechts mehr Landschaft (WIDE_X bis WIDE_X + WIDE).
@@ -17,7 +18,7 @@ const bottle = (id, w) => `<symbol id="${id}" viewBox="0 0 60 200" overflow="vis
   <path d="M22 14h16v40c0 18 18 24 18 48v82c0 9-5 14-13 14H17c-8 0-13-5-13-14v-82c0-24 18-30 18-48z" fill="#7a3415"/>
   <path d="M38 14v40c0 18 18 24 18 48v82c0 9-5 14-13 14h-8c8 0 11-5 11-14v-80c0-24-16-30-16-50V14z" fill="#4c1b0c"/>
   <path d="M13 104c0-14 8-22 12-32" stroke="#e89a55" stroke-width="4" fill="none" stroke-linecap="round"/>
-  <rect x="4" y="112" width="52" height="56" fill="#fff3d9"/><path d="M4 140q13-14 26 0t26 0v18q-13 14-26 0t-26 0z" fill="#f7941d"/><path d="M4 150q13-14 26 0t26 0v18H4z" fill="#d3202f"/>
+  <rect x="4" y="112" width="52" height="56" fill="var(--l3)"/><path d="M4 140q13-14 26 0t26 0v18q-13 14-26 0t-26 0z" fill="var(--l1)"/><path d="M4 150q13-14 26 0t26 0v18H4z" fill="var(--l2)"/>
   <rect x="18" y="4" width="24" height="13" rx="3" fill="#ffd23f"/><path d="M34 4h5a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5z" fill="#d99a12"/>${w || ''}</symbol>`;
 
 const tank = (x, label, fill, dark) => `<g transform="translate(${x} 208)">
@@ -27,9 +28,6 @@ const tank = (x, label, fill, dark) => `<g transform="translate(${x} 208)">
   <g clip-path="url(#glass)"><rect class="${label}" x="14" y="26" width="34" height="96" fill="${fill}"/></g>
   <path d="M20 34v78" stroke="#fff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/>
   <text x="40" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="${dark}">${label === 'cola' ? 'Cola' : 'Orange'}</text></g>`;
-
-// Gespiegelte Kopien schließen links und rechts nahtlos an.
-const mirrored = (id) => `<use href="#${id}" transform="scale(-1 1)"/><use href="#${id}" transform="translate(2400) scale(-1 1)"/>`;
 
 const person = (x, y, shirt, hair) => `<g transform="translate(${x} ${y})"><path d="M-7 0v-22h14V0" fill="#3b1610"/><path d="M-12-20q0-26 12-26t12 26z" fill="${shirt}"/><circle cy="-54" r="11" fill="#f2b98c"/><path d="M-11-54a11 11 0 0 1 22 0q-10-7-22 0z" fill="${hair}"/><path d="M8-36l12-6" stroke="#f2b98c" stroke-width="5" stroke-linecap="round"/><rect x="17" y="-55" width="7" height="17" rx="2" fill="#7a3415"/></g>`;
 
@@ -41,24 +39,29 @@ const OBJECTS = {
   kette: `<path d="M1010 368V232h190v136z" fill="#fff3d9"/><path d="M1010 232h190v34h-190z" fill="#d3202f"/><text x="1105" y="256" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">Supermarkt</text><path d="M1028 284h60v84h-60zM1100 284h84v50h-84z" fill="#8a4a35"/><path d="M1058 284v84" stroke="#fff3d9" stroke-width="4"/><path d="M1108 334l34-50h18l-34 50z" fill="#b87a5c"/>`,
   garten: `<g transform="translate(26 0)"><path d="M46 368V270" stroke="#57251a" stroke-width="12"/><circle cx="46" cy="236" r="52" fill="#6d8a2c"/><circle cx="14" cy="258" r="32" fill="#6d8a2c"/><path d="M46 184a52 52 0 0 1 10 103q30-50-10-103z" fill="#4f6b1e"/><path d="M76 344h104v9H76zM88 353l-8 19M168 353l8 19" fill="#8a4a35" stroke="#8a4a35" stroke-width="6"/><path d="M62 362h132v8H62z" fill="#57251a"/><use href="#b" x="100" y="314" width="9" height="30"/><use href="#b" x="138" y="314" width="9" height="30"/></g>`,
   kiosk: `<path d="M222 368V262h106v106z" fill="#fff3d9"/><path d="M296 262h32v106h-32z" fill="#e3cba6"/><path d="M234 288h82v40h-82z" fill="#57251a"/><path d="M208 262l16-34h102l16 34z" fill="#d3202f"/><path d="M235 262l10-34h21l-4 34zM288 262l-4-34h21l10 34z" fill="#fff3d9"/><path d="M228 328h94v8h-94z" fill="#8a4a35"/><rect x="240" y="198" width="70" height="28" rx="5" fill="#3b1610"/><text x="275" y="218" text-anchor="middle" font-size="18" font-weight="700" fill="#ffd23f">Kiosk</text><use href="#b" x="246" y="298" width="9" height="30"/><use href="#b" x="262" y="298" width="9" height="30"/>`,
-  markt: `<g class="truck"><path d="M914 318h112v66H914z" fill="#fff3d9"/><path d="M914 348q28-20 56 0t56 0v16q-28 20-56 0t-56 0z" fill="#f7941d"/><path d="M1030 334h34l20 26v24h-54z" fill="#d3202f"/><path d="M1040 342h20l12 18h-32z" fill="#ffe9b8"/><path d="M908 382h178v8H908z" fill="#3b1610"/><g fill="#3b1610"><circle cx="942" cy="390" r="14"/><circle cx="1054" cy="390" r="14"/></g><g fill="#cdb39a"><circle cx="942" cy="390" r="6"/><circle cx="1054" cy="390" r="6"/></g></g>`,
+  // Fußballstadion hinter dem Biergarten
+  arena: `<g transform="translate(96 214)"><path d="M0 62q86-34 172 0v84H0z" fill="#e3cba6"/><path d="M0 62q86-34 172 0-86 30-172 0z" fill="#6d8a2c"/><path d="M12 84h12v50H12zM40 90h12v46H40zM68 92h12v46H68zM96 92h12v46H96zM124 90h12v46h-12zM150 84h12v50h-12z" fill="#a83a22"/><path d="M10 58V4M162 58V4" stroke="#57251a" stroke-width="5"/><path d="M-6-8h32v16H-6zM146-8h32v16h-32z" fill="#ffe9b8"/></g>`,
+  imbiss: `<path d="M1180 368V150" stroke="#57251a" stroke-width="10"/><path d="M1132 96h92v62h-92z" fill="#ffd23f"/><path d="M1200 96h24v62h-24z" fill="#d99a12"/><path d="M1148 124q28-28 56 0zM1146 129h60v7h-60zM1149 140h54q0 10-10 10h-34q-10 0-10-10z" fill="#a83a22"/>`,
+  pipeline: `<path d="M-1200 352H700" stroke="#8a4a35" stroke-width="16"/><path d="M-1200 348H700" stroke="#c4714f" stroke-width="4"/><path d="M-1200 352H700" stroke="#f7941d" stroke-width="16" stroke-dasharray="10 150"/><path d="M-1180 358v12M-1020 358v12M-860 358v12M-700 358v12M-540 358v12M-380 358v12M-220 358v12M-60 358v12M100 358v12M210 358v12M660 358v12" stroke="#57251a" stroke-width="8"/>`,
+  luft: `<g class="bob" transform="translate(150 24)"><path d="M20 66q-20-66 34-68 54 2 34 68z" fill="#d3202f"/><path d="M42 66q-12-66 12-68 24 2 12 68z" fill="#fff3d9"/><path d="M96 66q-20-66 34-68 54 2 34 68z" fill="#f7941d"/><path d="M118 66q-12-66 12-68 24 2 12 68z" fill="#fff3d9"/><path d="M26 66l10 30M82 66l-6 30M102 66l6 30M158 66l-10 30" stroke="#57251a" stroke-width="3"/><path d="M10 96h166v16H10z" fill="#8a4a35"/><path d="M10 112h166l-22 14H32z" fill="#57251a"/><use href="#b" x="44" y="62" width="10" height="34"/><use href="#b" x="60" y="62" width="10" height="34"/><use href="#b" x="118" y="62" width="10" height="34"/><use href="#b" x="134" y="62" width="10" height="34"/></g>`,
+  orbit: `<g class="rocket" transform="translate(500 44)"><path d="M10 88l-14 26 18-8zM42 88l14 26-18-8z" fill="#a83a22"/><path d="M26 0q22 24 18 62l-4 34H12L8 62Q4 24 26 0z" fill="#fff3d9"/><path d="M26 0q22 24 18 62l-4 34H28q12-50-2-96z" fill="#cdb39a"/><path d="M26 0q12 12 16 28H10Q14 12 26 0z" fill="#d3202f"/><circle cx="25" cy="48" r="8" fill="#3b1610"/><circle cx="25" cy="48" r="5" fill="#8fb9b4"/><path class="flame" d="M14 98h24l-12 34z" fill="#ffd23f"/></g>`,
+  station: `<g class="bob" transform="translate(698 22)"><path d="M0 14h40v26H0zM92 14h40v26H92z" fill="#3f6f8f"/><path d="M13 14v26M27 14v26M105 14v26M119 14v26M0 27h40M92 27h40" stroke="#8fb9b4" stroke-width="2"/><path d="M40 27h52" stroke="#57251a" stroke-width="5"/><rect x="50" y="10" width="32" height="34" rx="9" fill="#fff3d9"/><path d="M70 10h3a9 9 0 0 1 9 9v16a9 9 0 0 1-9 9h-3z" fill="#cdb39a"/></g>`,
+  abo: `<g class="bob" transform="translate(448 126)"><path d="M8 14h64" stroke="#3b1610" stroke-width="5"/><path d="M-6 8h30M56 8h30" stroke="#3b1610" stroke-width="3"/><rect x="28" y="6" width="24" height="16" rx="5" fill="#d3202f"/><path d="M34 22v10M46 22v10" stroke="#3b1610" stroke-width="2"/><path d="M26 32h28v20H26z" fill="#d99a12"/><path d="M44 32h10v20H44z" fill="#a8740c"/></g>`,
+  // Greifarm am Förderband
+  robo: `<g transform="translate(900 404)"><path d="M-22 0h44l-6-18h-32z" fill="#3b1610"/><g class="arm"><path d="M0-16l-12-52" stroke="#ffd23f" stroke-width="14" stroke-linecap="round"/><path d="M-12-68l46-22" stroke="#ffd23f" stroke-width="11" stroke-linecap="round"/><path d="M34-90v16M24-74h20M25-74v12M43-74v12" stroke="#3b1610" stroke-width="5" fill="none"/><circle cx="-12" cy="-68" r="9" fill="#a83a22"/><circle cy="-16" r="10" fill="#a83a22"/></g></g>`,
+  markt: `<g class="truck"><path d="M914 318h112v66H914z" fill="#fff3d9"/><path d="M914 348q28-20 56 0t56 0v16q-28 20-56 0t-56 0z" fill="var(--l1)"/><path d="M1030 334h34l20 26v24h-54z" fill="#d3202f"/><path d="M1040 342h20l12 18h-32z" fill="#ffe9b8"/><path d="M908 382h178v8H908z" fill="#3b1610"/><g fill="#3b1610"><circle cx="942" cy="390" r="14"/><circle cx="1054" cy="390" r="14"/></g><g fill="#cdb39a"><circle cx="942" cy="390" r="6"/><circle cx="1054" cy="390" r="6"/></g></g>`,
 };
 
 export function createScene(svg, reduced) {
   const y = 368;
   svg.innerHTML = `<defs>
-    <linearGradient id="sky" x2="0" y2="1"><stop class="c0" stop-color="#ffb03a"/><stop class="c1" offset="1" stop-color="#ffe3a1"/></linearGradient>
+    ${skyDefs()}
     <linearGradient id="steel" x2="1"><stop stop-color="#fbeedb"/><stop offset="1" stop-color="#b99a80"/></linearGradient>
     <clipPath id="glass"><rect x="14" y="26" width="34" height="96" rx="8"/></clipPath>${bottle('b')}</defs>
-  <rect x="-1200" width="3600" height="460" fill="url(#sky)"/>
-  <circle class="sun" cx="700" cy="150" r="66" fill="#fff3c4"/>
-  <g id="l-c2"><path class="c2" d="M0 262l90-70 60 40 110-112 84 76 60-44 116 96 90-62 100 60 120-104 90 72 80-50 100 76 100-70v240H0z"/><path d="M260 120l84 76-34-8-22 18-20-30-40 22zM830 142l46 37-22-2-16 16-22-18-26 8z" fill="#fff3d9" opacity=".8"/></g>${mirrored('l-c2')}
+  ${backdropSvg()}
   <g class="blimp"><path d="M96 78l-34-22v52z" fill="#fff3d9"/><path d="M150 108h48l-7 17h-34z" fill="#3b1610"/><ellipse class="hull" cx="178" cy="78" rx="108" ry="35"/><path d="M72 84a108 35 0 0 0 212 0q-106 22-212 0z" fill="#3b1610" opacity=".25"/><text x="178" y="84" text-anchor="middle" font-size="20" font-weight="700" fill="#fff"></text></g>
-  <g id="l-c3"><path class="c3" d="M0 300q150-70 330-20t380-14 490 10v120H0z"/></g>${mirrored('l-c3')}
-  <g transform="translate(404 206)"><path d="M0 70V20h20v50zM20 70V44l26-12 26 12v26z" fill="#fff3d9"/><path d="M-3 20q-3-12 8-17 3-3 5-17 2 14 5 17 11 5 8 17z" fill="#8a4a35"/><path d="M18 46l28-15 28 15z" fill="#a83a22"/></g>
-  <g id="l-c4"><path class="c4" d="M0 340q300-26 600-8t600-4v132H0z"/></g>${mirrored('l-c4')}
   <path d="M-1200 366h3600v94h-3600z" fill="#e0bd8d"/><path d="M-1200 366h3600v7h-3600z" fill="#c49a66"/>
-  ${['werk', 'halle', 'export', 'kette', 'garten', 'kiosk'].map((k) => `<g data-for="${k}">${OBJECTS[k]}</g>`).join('')}
+  ${['orbit', 'station', 'luft', 'abo', 'pipeline', 'arena', 'imbiss', 'werk', 'halle', 'export', 'kette', 'garten', 'kiosk'].map((k) => `<g data-for="${k}">${OBJECTS[k]}</g>`).join('')}
   <g data-for="stand"><path d="M364 ${y}V262" stroke="#57251a" stroke-width="5"/><path d="M316 276q48-52 96 0z" fill="#ffd23f"/><path d="M348 276q0-26 16-39 16 13 16 39z" fill="#d3202f"/><path d="M326 330h76v9h-76zM332 339v30M396 339v30" fill="#8a4a35" stroke="#8a4a35" stroke-width="5"/><use href="#b" x="338" y="300" width="9" height="30"/><use href="#b" x="352" y="300" width="9" height="30"/><use href="#b" x="378" y="300" width="9" height="30"/></g>
   <g class="queue">${person(306, 376, '#6d8a2c', '#3b1610')}${person(272, 380, '#d3202f', '#c98a2b')}${person(236, 376, '#8a4a35', '#f1e2cd')}${person(200, 380, '#ffd23f', '#57251a')}</g>
   <g class="shed"><path d="M694 ${y}V246h184v122z" fill="#f1c98f"/><path d="M836 246h42v122h-42z" fill="#d6a263"/><path d="M680 250l106-54 106 54v10H680z" fill="#a83a22"/><path d="M786 196l106 54v10h-40z" fill="#7d2415"/>
@@ -67,11 +70,12 @@ export function createScene(svg, reduced) {
   ${tank(428, 'cola', '#8a3a1c', '#3b1610')}${tank(518, 'orange', '#ff9d1f', '#a34a05')}
   <path d="M468 208v-22h90v22M513 186v-14h110v40" fill="none" stroke="#8a4a35" stroke-width="9" stroke-linejoin="round"/>
   <g data-for="markt">${OBJECTS.markt}</g>
+  <g data-for="robo">${OBJECTS.robo}</g>
   <g class="belt"><path d="M-1200 ${BELT_Y}h3600v12h-3600z" fill="#57251a"/><path d="M-1200 ${BELT_Y}h3600v4h-3600z" fill="#8a4a35"/><path d="M-1200 ${BELT_Y + 12}h3600v46h-3600z" fill="#3b1610" opacity=".16"/><path class="rollers" d="M-1200 ${BELT_Y + 8}H2400" stroke="#f1e2cd" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 40"/></g>
   <g class="bottles">${'<use href="#b" width="17" height="56"/>'.repeat(40)}</g>
   <g id="hero"><ellipse cx="640" cy="404" rx="50" ry="9" fill="#3b1610" opacity=".35"/><use href="#b" x="596" y="106" width="88" height="296"/></g>
   <g class="snow" fill="#fff">${Array.from({ length: 90 }, (_, i) => `<circle cx="${(i * 263) % WIDE + WIDE_X}" cy="${(i * 97) % 360}" r="${2 + (i % 3)}"/>`).join('')}</g>
-  <g class="pops"></g>
+  <g class="caps"></g><g class="pops"></g>
   <g class="talk"><rect rx="12" height="38" fill="#fff"/><path d="M0 0l10 16 12-16z" fill="#fff"/><text font-size="17" font-weight="600" fill="#3b1610"></text></g>`;
 
   const $ = (q) => svg.querySelector(q);
@@ -82,7 +86,12 @@ export function createScene(svg, reduced) {
   talk.style.display = 'none';
   let offset = 0;
   let talkLeft = 0;
-  let lastSeason = -1;
+  let look = '';
+  const paint = [0, 1, 2, 3, 4].map((i) => [...svg.querySelectorAll('.f' + i)].map((el) => [el, el.closest('[data-place]')?.dataset.place ?? el.parentNode.id.slice(4)]));
+  const backdrops = [...svg.querySelectorAll('.backdrop')];
+  const suns = [...svg.querySelectorAll('.sun')];
+  const bobbing = [...svg.querySelectorAll('.bob')].map((el) => [el, el.getAttribute('transform')]);
+  let snowing = false;
 
   const fit = () => {
     const width = Math.min(WIDE, Math.max(1200, 460 * svg.clientWidth / Math.max(1, svg.clientHeight)));
@@ -108,10 +117,16 @@ export function createScene(svg, reduced) {
         sign.setAttribute('font-size', Math.min(22, 270 / Math.max(1, s.company.length)));
       }
       const now = SEASONS.indexOf(season(s));
-      if (now !== lastSeason) {
-        lastSeason = now;
-        COLOURS[now].forEach((c, i) => $('.c' + i).setAttribute(i < 2 ? 'stop-color' : 'fill', c));
-        $('.snow').style.display = now === 3 ? '' : 'none';
+      // Nur bei einem Wechsel neu einfärben, das betrifft viele Elemente.
+      if (look !== now + s.place + s.flavour) {
+        look = now + s.place + s.flavour;
+        paint.forEach((els, i) => {
+          for (const [el, place] of els) el.setAttribute(i < 2 ? 'stop-color' : 'fill', BACKDROPS[place].palette?.[i] ?? COLOURS[now][i]);
+        });
+        for (const b of backdrops) b.style.display = b.dataset.place === s.place ? '' : 'none';
+        snowing = now === 3 && !BACKDROPS[s.place].noSnow;
+        $('.snow').style.display = snowing ? '' : 'none';
+        FLAVOURS.find((f) => f.id === s.flavour).colours.forEach((c, i) => svg.style.setProperty('--l' + (i + 1), c));
       }
       const rival = s.attack && RIVALS.find((r) => r.id === s.attack.rival);
       $('.blimp').style.display = rival ? '' : 'none';
@@ -120,7 +135,7 @@ export function createScene(svg, reduced) {
         $('.blimp text').textContent = rival.name;
       }
       const p = seasonProgress(s);
-      $('.sun').setAttribute('transform', `translate(${(p - 0.5) * 260} ${(p - 0.5) ** 2 * 150})`);
+      for (const sun of suns) sun.setAttribute('transform', `translate(${(p - 0.5) * 260} ${(p - 0.5) ** 2 * 150})`);
     },
 
     /** Bewegung, jedes Bild. */
@@ -139,8 +154,12 @@ export function createScene(svg, reduced) {
       }
       $('.rollers').setAttribute('stroke-dashoffset', -offset % 40);
       if (!reduced) {
-        if (lastSeason === 3) for (const [i, c] of [...$('.snow').children].entries()) c.setAttribute('transform', `translate(${Math.sin(t + i) * 12} ${((t * (24 + i % 5 * 6) + i * 97) % 380) - (i * 97) % 360})`);
+        if (snowing) for (const [i, c] of [...$('.snow').children].entries()) c.setAttribute('transform', `translate(${Math.sin(t + i) * 12} ${((t * (24 + i % 5 * 6) + i * 97) % 380) - (i * 97) % 360})`);
         $('.smoke').setAttribute('transform', `translate(${Math.sin(t * 0.7) * 5} ${Math.cos(t * 0.5) * 3})`);
+        bobbing.forEach(([el, at], i) => el.setAttribute('transform', `${at} translate(${Math.sin(t * 0.6 + i) * 5} ${Math.sin(t * 1.3 + i * 2) * 5})`));
+        $('.arm').setAttribute('transform', `rotate(${rate > 0 ? Math.sin(t * 2.4) * 16 : 0} 0 -16)`);
+        $('.flame').setAttribute('transform', `translate(26 98) scale(1 ${0.8 + Math.sin(t * 21) * 0.25}) translate(-26 -98)`);
+        $('.rocket').setAttribute('transform', `translate(500 ${44 + Math.sin(t * 0.9) * 8})`);
         $('.truck').setAttribute('transform', `translate(0 ${Math.sin(t * 9) * 0.6})`);
       }
       if (talkLeft > 0 && (talkLeft -= dt) <= 0) talk.style.display = 'none';
@@ -157,6 +176,27 @@ export function createScene(svg, reduced) {
       talk.querySelector('path').setAttribute('transform', 'translate(12 37)');
       talk.setAttribute('transform', 'translate(336 190)');
       talkLeft = 4;
+    },
+
+    /** Kronkorken fliegen aus der Flasche, zur Feier des Tages auch mehrere. */
+    burst(count) {
+      if (reduced) return;
+      const g = $('.caps');
+      const colours = ['#ffd23f', '#d3202f', '#fff3d9', '#f7941d'];
+      for (let i = 0; i < count && g.children.length < 60; i++) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        for (const [k, v] of Object.entries({ cx: 640, cy: 108, rx: 11, ry: 7, fill: colours[i % 4], stroke: '#3b1610', 'stroke-width': 1.5 })) el.setAttribute(k, v);
+        el.style.transformBox = 'fill-box';
+        el.style.transformOrigin = 'center';
+        g.append(el);
+        const x = (Math.random() - 0.5) * (count > 1 ? 620 : 200);
+        const up = 50 + Math.random() * 60;
+        el.animate([
+          { transform: 'translate(0,0) rotate(0)', easing: 'cubic-bezier(.2,.7,.5,1)' },
+          { transform: `translate(${x / 2}px,${-up}px) rotate(260deg)`, easing: 'cubic-bezier(.5,0,.9,.5)' },
+          { transform: `translate(${x}px,310px) rotate(620deg)` },
+        ], 900 + Math.random() * 500).onfinish = () => el.remove();
+      }
     },
 
     pop(text) {
