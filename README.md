@@ -1,0 +1,31 @@
+# Spezi Tycoon
+
+Browsergame: Du leitest deine eigene Spezi-Firma, vom Klapptisch bis zum Export.
+
+- **Abfüllen**: anfangs von Hand, später mit Maschinen
+- **Verkaufen**: vom Straßenstand bis zur Supermarktkette
+- **Rezept und Preis**: Der Geschmack der Kunden ändert sich mit jeder Jahreszeit, ihre Kommentare geben Hinweise
+- **Ereignisse, Werbespots und Großbestellungen**
+- Der Spielstand liegt im Browser (`localStorage`), Verdienst läuft bis zu vier Stunden offline weiter
+
+## Starten
+
+```
+npm start    # http://localhost:8080
+npm test     # Tests der Spiellogik, inklusive simuliertem Durchlauf
+```
+
+Kein Build-Schritt, keine Abhängigkeiten. Der Ordner läuft unverändert auf jedem statischen Webserver.
+
+## Aufbau
+
+| Datei | Inhalt |
+| --- | --- |
+| `js/data.js` | Maschinen, Vertrieb, Verbesserungen, Ziele, Ereignisse und alle Balancing-Werte |
+| `js/economy.js` | Spiellogik ohne Oberfläche |
+| `js/scene.js` | der gezeichnete Fabrikhof (SVG) |
+| `js/main.js` | Bedienung, Anzeige, Speichern |
+
+Schriften: Shrikhand und Outfit, Lizenzen in `fonts/`.
+
+„Spezi" ist eine eingetragene Marke. Vor einer Veröffentlichung sollte das Spiel einen eigenen Namen bekommen.
