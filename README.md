@@ -17,6 +17,7 @@ Browsergame: Du leitest deine eigene Spezi-Firma, vom Klapptisch bis zum Export.
 ```
 npm start    # http://localhost:8080
 npm test     # Tests der Spiellogik, inklusive simuliertem Durchlauf
+npm run stamp   # nach jeder Änderung an css/ oder js/, damit Browser nichts Altes mischen
 ```
 
 Kein Build-Schritt, keine Abhängigkeiten. Der Ordner läuft unverändert auf jedem statischen Webserver.

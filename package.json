@@ -6,6 +6,7 @@
   "description": "Tycoon-Browsergame rund um eine eigene Spezi-Firma",
   "scripts": {
     "start": "npx --yes http-server . -p 8080 -c-1",
+    "stamp": "node tools/stamp.js",
     "test": "node --test"
   }
 }
