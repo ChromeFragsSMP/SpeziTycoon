@@ -48,6 +48,12 @@ dd{font-weight:700;font-size:clamp(17px,2.2vw,22px);font-variant-numeric:tabular
 .order button{background:var(--cola);color:var(--foam);padding:0 24px;font-weight:700}
 .order button:disabled{background:#3b161022;color:var(--cola)}
 
+.attack{background:var(--red);color:#fff}
+.attack i{background:#ffffff40}
+.attack button{background:#fff;color:#8c0f1b}
+.attack button:disabled{background:#ffffff33;color:#fff}
+.attack :focus-visible{outline-color:var(--sun)}
+
 .controls{background:var(--cola2);color:var(--foam);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px clamp(20px,3vw,44px);padding-block:22px}
 .controls :focus-visible{outline-color:var(--sun)}
 .controls h2{color:var(--sun)}
@@ -84,6 +90,12 @@ nav button[aria-pressed=true]{background:var(--orange);color:var(--cola)}
 .item .n{font:400 24px/1 var(--display);text-align:right}
 .item .cost{font-weight:700;text-align:right;white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}
 .item:not(:disabled) .cost{color:#b3121f}
+#market{grid-column:1/-1}
+#market .list{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px clamp(20px,3vw,44px)}
+.shares{display:flex;height:52px;border-radius:12px;overflow:hidden;margin-bottom:12px;color:#fff;font-weight:700}
+.shares div{flex:0 0 auto;display:flex;align-items:center;padding-left:12px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.shares div:first-child{background:var(--red)}
+.item .key{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
 .goal{grid-row:1;grid-column:2/-1;background:var(--cola);color:var(--foam);padding:14px 18px;border-radius:12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 18px;align-items:baseline}
 .goal i{grid-column:1/-1;grid-row:2}
 .goal h2{color:var(--sun);margin:0}.goal i{background:#fff3d92e;color:var(--sun)}
@@ -105,9 +117,10 @@ dialog button{background:#3b161022;padding:0 20px;font-weight:600}
   .shop{grid-template-columns:minmax(0,1fr)}
   .shop>section{display:none}
   .goal,.amount{grid-row:auto;grid-column:1}
-  .shop[data-show=produce] #produce,.shop[data-show=sell] #sell,.shop[data-show=improve] #improve{display:block}
-  .shop[data-show=improve] .amount{display:none}
-  .shop section>h2:first-child{display:none}
+  .shop[data-show=produce] #produce,.shop[data-show=sell] #sell,.shop[data-show=improve] #improve,.shop[data-show=market] #market{display:block}
+  #market .list{grid-template-columns:minmax(0,1fr)}
+  .shop[data-show=improve] .amount,.shop[data-show=market] .amount{display:none}
+  .shop section:not(#market)>h2:first-child{display:none}
 }
 @media(max-width:560px){
   .controls{grid-template-columns:minmax(0,1fr);gap:14px}
@@ -115,6 +128,7 @@ dialog button{background:#3b161022;padding:0 20px;font-weight:600}
   .order{grid-template-columns:minmax(0,1fr) auto}.order i{grid-column:1/-1;grid-row:2}
   header dl{width:100%;justify-content:space-between}
   .firm{flex-basis:100%}
+  nav{gap:4px}nav button{padding-inline:4px;font-size:15px;flex:1 1 auto}
   .season{width:104px}.ticker{font-size:15px;max-width:calc(100% - 148px)}
 }
 @media(prefers-reduced-motion:no-preference){

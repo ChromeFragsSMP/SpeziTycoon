@@ -60,6 +60,20 @@ export const EVENTS = [
 
 export const BUYERS = ['Die Freiwillige Feuerwehr', 'Der Schützenverein', 'Eine Hochzeitsgesellschaft', 'Das Freibad', 'Der Kegelclub', 'Die Blaskapelle'];
 
+// pull: Anziehungskraft auf Kunden. Ein ordentlich geführtes Spezi-Werk liegt bei etwa 1.
+export const RIVALS = [
+  { id: 'brause', name: 'Brausekönig', desc: 'Billig, laut, erstaunlich blau', pull: 0.8, cost: 60000, colour: '#3f7fb5' },
+  { id: 'lenz', name: 'Limo Lenz', desc: 'Dritte Generation, erste Zweifel', pull: 1, cost: 500000, colour: '#7f9636' },
+  { id: 'kolossal', name: 'Kolossal Cola AG', desc: 'Hat mehr Anwälte als Rezepte', pull: 1.3, cost: 8000000, colour: '#8f8078' },
+];
+
+export const ATTACKS = [
+  { id: 'rabatt', text: 'lockt mit Kampfpreisen und wirbt Kunden ab.', seconds: 30, pull: 3, demand: 1 },
+  { id: 'geruecht', text: 'streut Gerüchte über dein Rezept. Nachfrage −30 %.', seconds: 30, pull: 1.3, demand: 0.7 },
+  { id: 'spot', text: 'belegt alle Werbetafeln der Stadt. Nachfrage −15 %.', seconds: 35, pull: 2, demand: 0.85 },
+];
+
+// Wer hier ein Ziel einfügt, muss alte Spielstände in loadGame() umrechnen: gespeichert wird die Position.
 // metric: Schlüssel in goalValue() in economy.js
 export const GOALS = [
   { text: 'Fülle 10 Flaschen von Hand ab', metric: 'clicks', target: 10, reward: 10 },
@@ -70,11 +84,14 @@ export const GOALS = [
   { text: 'Verkaufe 5.000 Flaschen', metric: 'sold', target: 5000, reward: 800 },
   { text: 'Eröffne einen Biergarten', metric: 'own:garten', target: 1, reward: 1000 },
   { text: 'Erfülle 8 Großbestellungen', metric: 'orders', target: 8, reward: 3000 },
+  { text: 'Erreiche 30 % Marktanteil', metric: 'share', target: 30, reward: 5000 },
   { text: 'Verkaufe 50.000 Flaschen', metric: 'sold', target: 50000, reward: 6000 },
   { text: 'Beliefere einen Getränkemarkt', metric: 'own:markt', target: 1, reward: 8000 },
   { text: 'Verkaufe 250.000 Flaschen', metric: 'sold', target: 250000, reward: 40000 },
   { text: 'Baue eine Fabrikhalle', metric: 'own:halle', target: 1, reward: 60000 },
+  { text: 'Übernimm eine Konkurrenzfirma', metric: 'takeovers', target: 1, reward: 100000 },
   { text: 'Verkaufe 2 Millionen Flaschen', metric: 'sold', target: 2e6, reward: 300000 },
   { text: 'Starte den Export', metric: 'own:export', target: 1, reward: 800000 },
+  { text: 'Übernimm die gesamte Konkurrenz', metric: 'takeovers', target: 3, reward: 3000000 },
   { text: 'Verkaufe 25 Millionen Flaschen', metric: 'sold', target: 2.5e7, reward: 5000000 },
 ];

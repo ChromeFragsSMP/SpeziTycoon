@@ -1,6 +1,6 @@
 // Oberfläche: verbindet Spiellogik, Szene und Bedienelemente.
 import * as E from './economy.js';
-import { PRODUCERS, CHANNELS, UPGRADES, GOALS } from './data.js';
+import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS, ATTACKS } from './data.js';
 import { createScene } from './scene.js';
 
 const SAVE_KEY = 'spezi-tycoon';
@@ -16,6 +16,7 @@ function num(v, small = 0) {
   return NF[v < 100 ? small : 0].format(v);
 }
 const eur = (v) => (v < 0 ? '−' : '') + `${num(Math.abs(v), 2)} €`;
+const pct = (v) => `${NF[0].format(v * 100)} %`;
 const perSec = (v) => `${num(v, 1)}/s`;
 
 // ---------- Spielstand ----------
@@ -81,6 +82,30 @@ for (const u of UPGRADES) {
   });
 }
 
+// Marktanteile: Balken und Übernahmen
+const shareBars = [{ id: null, colour: '' }, ...RIVALS].map((r) => {
+  const el = document.createElement('div');
+  if (r.colour) el.style.background = r.colour;
+  $('shares').append(el);
+  return { el, id: r.id };
+});
+for (const r of RIVALS) {
+  const c = addCard($('market').querySelector('.list'), r.name, '', () => {
+    if (E.takeOver(state, r.id)) { blip(260); say(`${r.name} gehört jetzt dir. Die Belegschaft lernt das Mischen.`, true, 7); }
+  });
+  const key = document.createElement('span');
+  key.className = 'key';
+  key.style.background = r.colour;
+  c.el.querySelector('b').prepend(key);
+  cards.push(() => {
+    const can = E.canTakeOver(state, r.id);
+    c.el.disabled = can !== 'ja';
+    c.n.textContent = can === 'weg' ? '' : pct(state.rivals[r.id]);
+    c.cost.textContent = can === 'weg' ? 'Übernommen' : eur(r.cost);
+    c.d.textContent = `${r.desc}. ${{ weg: 'Produziert jetzt für dich.', anteil: 'Übernahme erst, wenn du mehr Marktanteil hast.', geld: 'Käuflich, sobald die Kasse reicht.' }[can] ?? 'Übernahme möglich.'}`;
+  });
+}
+
 // ---------- Meldungen und Ton ----------
 let tickerLeft = 0;
 function say(text, hot = false, seconds = 5) {
@@ -135,6 +160,11 @@ $('company').onchange = (e) => { if (!e.target.value.trim()) e.target.value = st
 $('mix').oninput = (e) => { state.mix = +e.target.value; render(); };
 $('price').oninput = (e) => { state.price = +e.target.value; render(); };
 $('ad').onclick = () => { if (E.startAd(state)) { say('Der Werbespot läuft. Doppelte Nachfrage!'); blip(300); } render(); };
+$('counterBtn').onclick = () => {
+  const rival = RIVALS.find((r) => r.id === state.attack?.rival);
+  if (E.counter(state)) { say(`${rival.name} zieht sich zurück. Einige Kunden bleiben bei dir.`); blip(300); }
+  render();
+};
 $('orderBtn').onclick = () => { E.acceptOrder(state); render(); };
 for (const b of document.querySelectorAll('[data-amount]')) {
   b.onclick = () => {
@@ -143,12 +173,11 @@ for (const b of document.querySelectorAll('[data-amount]')) {
     render();
   };
 }
-for (const b of document.querySelectorAll('[data-tab]')) {
-  b.onclick = () => {
-    document.querySelector('.shop').dataset.show = b.dataset.tab;
-    for (const x of document.querySelectorAll('[data-tab]')) x.setAttribute('aria-pressed', x === b);
-  };
+function showTab(tab) {
+  document.querySelector('.shop').dataset.show = tab;
+  for (const x of document.querySelectorAll('[data-tab]')) x.setAttribute('aria-pressed', x.dataset.tab === tab);
 }
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
 $('sound').onclick = () => {
   if (audio) { audio.close(); audio = null; } else { try { audio = new AudioContext(); } catch { /* ohne Ton spielbar */ } }
   $('sound').setAttribute('aria-pressed', !!audio);
@@ -157,6 +186,7 @@ $('sound').onclick = () => {
 };
 $('reset').onclick = () => ask('Firma auflösen?', 'Geld, Maschinen und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.', 'Auflösen', 'Weitermachen', () => {
   state = E.newGame();
+  showTab('produce');
   save();
   syncInputs();
   render();
@@ -211,6 +241,28 @@ function render() {
     set('orderBtn', o.accepted ? 'Wird gepackt' : 'Annehmen');
   }
 
+  $('attack').hidden = !s.attack;
+  if (s.attack) {
+    const a = ATTACKS.find((x) => x.id === s.attack.type);
+    const price = E.counterCost(s);
+    set('attackName', RIVALS.find((r) => r.id === s.attack.rival).name);
+    set('attackText', a.text);
+    bar('attackBar', s.attack.left / a.seconds);
+    set('counterBtn', `Kontern: ${eur(price)}`);
+    $('counterBtn').disabled = s.money < price;
+  }
+
+  $('market').hidden = $('marketTab').hidden = !s.rivals;
+  if (s.rivals) {
+    for (const b of shareBars) {
+      const share = b.id ? s.rivals[b.id] ?? 0 : s.share;
+      b.el.hidden = share <= 0;
+      b.el.style.width = `${share * 100}%`;
+      const label = b.id ? (share > 0.08 ? pct(share) : '') : `Du ${pct(share)}`;
+      if (b.el.textContent !== label) b.el.textContent = label;
+    }
+  }
+
   const g = GOALS[s.goal];
   const v = g ? E.goalValue(s, g.metric) : 1;
   set('goalText', g ? g.text : 'Alle Ziele erreicht. Du bist Spezi-Baron.');
@@ -233,9 +285,9 @@ function handle(news) {
     if (n.type === 'goal') {
       say(`Ziel erreicht! Prämie: ${eur(n.reward)}`, true, 6);
       blip(520);
-      if (n.last) ask('Spezi-Baron!', `${state.company} hat 25 Millionen Flaschen verkauft und alle Ziele erreicht.`, 'Weiter abfüllen');
+      if (n.last) ask('Spezi-Baron!', `${state.company} hat 25 Millionen Flaschen verkauft und die gesamte Konkurrenz geschluckt. Das Kartellamt lässt grüßen.`, 'Weiter abfüllen');
     } else if (n.type === 'delivered') say(`${n.text} Gewinn: ${eur(n.reward)}`, true);
-    else say(n.text, n.type === 'event', n.type === 'event' ? 8 : 5);
+    else say(n.text, n.type === 'event' || n.type === 'attack', n.type === 'event' ? 8 : 5);
   }
 }
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Spezi Tycoon</title>
-<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads and take bulk orders. Orange 1970s look with an illustrated factory yard.">
+<meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies for market share. Orange 1970s look with an illustrated factory yard.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -29,6 +29,12 @@
     <p><b id="orderTitle"></b> <span id="orderText"></span></p>
     <i><u id="orderBar"></u></i>
     <button id="orderBtn">Annehmen</button>
+  </section>
+
+  <section class="order attack" id="attack" hidden>
+    <p><b id="attackName"></b> <span id="attackText"></span></p>
+    <i><u id="attackBar"></u></i>
+    <button id="counterBtn"></button>
   </section>
 
   <section class="controls">
@@ -60,6 +66,7 @@
     <button data-tab="produce" aria-pressed="true">Produktion</button>
     <button data-tab="sell" aria-pressed="false">Vertrieb</button>
     <button data-tab="improve" aria-pressed="false">Ausbau</button>
+    <button data-tab="market" id="marketTab" aria-pressed="false" hidden>Markt</button>
   </nav>
 
   <div class="shop" data-show="produce">
@@ -72,6 +79,11 @@
     <section id="sell"><h2>Vertrieb</h2><div class="list"></div></section>
     <section id="improve">
       <h2>Verbesserungen</h2><div class="list"></div>
+    </section>
+    <section id="market" hidden>
+      <h2>Marktanteile</h2>
+      <div class="shares" id="shares"></div>
+      <div class="list"></div>
     </section>
   </div>
 </main>

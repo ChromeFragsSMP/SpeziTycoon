@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/economy.js';
-import { PRODUCERS, CHANNELS, UPGRADES, GOALS } from '../js/data.js';
+import { PRODUCERS, CHANNELS, UPGRADES, GOALS, RIVALS } from '../js/data.js';
 
 function seeded(seed) {
   return () => {
@@ -91,6 +91,57 @@ test('Offline-Verdienst ist gedeckelt', () => {
   assert.equal(E.applyOffline(mk(), -50).profit, 0);
 });
 
+const shareSum = (s) => Object.values(s.rivals).reduce((a, b) => a + b, s.share);
+
+test('Konkurrenz erscheint erst mit dem Kiosk, Marktanteile ergeben immer 100 %', () => {
+  const s = E.newGame();
+  const rng = seeded(7);
+  E.tick(s, 0.1, rng);
+  assert.equal(s.rivals, null);
+  assert.equal(E.shareFactor(s), 1);
+  s.own.kiosk = 1;
+  for (let i = 0; i < 9000; i++) {
+    E.tick(s, 0.1, rng);
+    if (i % 700 === 0) { s.money = 1e5; E.counter(s); }
+    assert.ok(Math.abs(shareSum(s) - 1) < 1e-6);
+  }
+});
+
+test('gutes Rezept gewinnt Marktanteile, Wucher kostet sie', () => {
+  const run = (change) => {
+    const s = { ...E.newGame(), own: { kiosk: 1 } };
+    for (let i = 0; i < 1200; i++) { s.mix = s.taste; Object.assign(s, change); E.tick(s, 0.1, () => 0.5); }
+    return s.share;
+  };
+  assert.ok(run({ price: 0.8 }) > 0.28);
+  assert.ok(run({ price: 2.5 }) < 0.15);
+});
+
+test('Übernahme braucht Geld und Marktanteil, am Ende steht das Monopol', () => {
+  const s = { ...E.newGame(), own: { kiosk: 1 } };
+  E.tick(s, 0.1, () => 0.5);
+  s.money = 0;
+  assert.equal(E.canTakeOver(s, 'brause'), 'geld');
+  s.money = 1e9;
+  s.share = 0.1;
+  s.rivals.brause = 0.4;
+  assert.equal(E.takeOver(s, 'brause'), false);
+  s.share = 0.4;
+  s.rivals.brause = 0.1;
+  for (const r of RIVALS) assert.equal(E.takeOver(s, r.id), true);
+  E.tick(s, 0.1, () => 0.5);
+  assert.equal(s.share, 1);
+  assert.equal(s.attack, null);
+});
+
+test('Spielstand aus Version 1 behält sein Ziel', () => {
+  const old = (goal) => { const s = { ...E.newGame(), version: 1, goal }; delete s.rivals; delete s.share; return E.loadGame(s); };
+  assert.equal(GOALS[old(8).goal].text, 'Verkaufe 50.000 Flaschen');
+  assert.equal(GOALS[old(13).goal].text, 'Starte den Export');
+  assert.equal(old(15).goal, GOALS.length);
+  assert.equal(E.loadGame({ ...E.newGame(), goal: 8 }).goal, 8);
+});
+
 // Durchschnittlicher Spieler: klickt mäßig, kauft den Engpass, trifft den Geschmack nur ungefähr.
 export function playthrough(seed, maxSeconds, log) {
   const s = E.newGame();
@@ -113,6 +164,8 @@ export function playthrough(seed, maxSeconds, log) {
       if (g?.metric.startsWith('own:')) E.buy(s, g.metric.slice(4));
       if (s.goal >= 4) E.startAd(s);
       E.acceptOrder(s);
+      E.counter(s);
+      for (const r of RIVALS) E.takeOver(s, r.id);
     }
     for (const n of E.tick(s, 0.2, rng)) if (n.type === 'goal') { times.push(t); log?.(t, n.text); }
     assert.ok(s.money >= 0 && Number.isFinite(s.money));

@@ -1,8 +1,11 @@
 // Der gezeichnete Fabrikhof. Bekommt den Spielstand und zeigt, was davon sichtbar ist.
 import { production, owned, seasonProgress, season } from './economy.js';
-import { SEASONS } from './data.js';
+import { SEASONS, RIVALS, ATTACKS } from './data.js';
 
 const BELT_Y = 402;
+// Gezeichnet wird für 1200 × 460. Breitere Fenster zeigen links und rechts mehr Landschaft (WIDE_X bis WIDE_X + WIDE).
+const WIDE_X = -660;
+const WIDE = 2520;
 const COLOURS = [ // Himmel oben, Himmel unten, ferne Hügel, nahe Hügel, Wiese
   ['#ffb03a', '#ffe3a1', '#e9a552', '#9fae3f', '#7f9636'],
   ['#ff9a1f', '#ffdc7a', '#ec9a3c', '#8ea53a', '#6f8c30'],
@@ -25,6 +28,9 @@ const tank = (x, label, fill, dark) => `<g transform="translate(${x} 208)">
   <path d="M20 34v78" stroke="#fff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/>
   <text x="40" y="146" text-anchor="middle" font-size="17" font-weight="700" fill="${dark}">${label === 'cola' ? 'Cola' : 'Orange'}</text></g>`;
 
+// Gespiegelte Kopien schließen links und rechts nahtlos an.
+const mirrored = (id) => `<use href="#${id}" transform="scale(-1 1)"/><use href="#${id}" transform="translate(2400) scale(-1 1)"/>`;
+
 const person = (x, y, shirt, hair) => `<g transform="translate(${x} ${y})"><path d="M-7 0v-22h14V0" fill="#3b1610"/><path d="M-12-20q0-26 12-26t12 26z" fill="${shirt}"/><circle cy="-54" r="11" fill="#f2b98c"/><path d="M-11-54a11 11 0 0 1 22 0q-10-7-22 0z" fill="${hair}"/><path d="M8-36l12-6" stroke="#f2b98c" stroke-width="5" stroke-linecap="round"/><rect x="17" y="-55" width="7" height="17" rx="2" fill="#7a3415"/></g>`;
 
 // Reihenfolge ist Zeichenreihenfolge. Sichtbar wird ein Objekt, sobald der Spieler das Zugehörige besitzt.
@@ -44,14 +50,14 @@ export function createScene(svg, reduced) {
     <linearGradient id="sky" x2="0" y2="1"><stop class="c0" stop-color="#ffb03a"/><stop class="c1" offset="1" stop-color="#ffe3a1"/></linearGradient>
     <linearGradient id="steel" x2="1"><stop stop-color="#fbeedb"/><stop offset="1" stop-color="#b99a80"/></linearGradient>
     <clipPath id="glass"><rect x="14" y="26" width="34" height="96" rx="8"/></clipPath>${bottle('b')}</defs>
-  <rect width="1200" height="460" fill="url(#sky)"/>
+  <rect x="-1200" width="3600" height="460" fill="url(#sky)"/>
   <circle class="sun" cx="700" cy="150" r="66" fill="#fff3c4"/>
-  <path class="c2" d="M0 262l90-70 60 40 110-112 84 76 60-44 116 96 90-62 100 60 120-104 90 72 80-50 100 76 100-70v240H0z"/>
-  <path d="M260 120l84 76-34-8-22 18-20-30-40 22zM830 142l46 37-22-2-16 16-22-18-26 8z" fill="#fff3d9" opacity=".8"/>
-  <path class="c3" d="M0 300q150-70 330-20t380-14 490 10v120H0z"/>
+  <g id="l-c2"><path class="c2" d="M0 262l90-70 60 40 110-112 84 76 60-44 116 96 90-62 100 60 120-104 90 72 80-50 100 76 100-70v240H0z"/><path d="M260 120l84 76-34-8-22 18-20-30-40 22zM830 142l46 37-22-2-16 16-22-18-26 8z" fill="#fff3d9" opacity=".8"/></g>${mirrored('l-c2')}
+  <g class="blimp"><path d="M96 78l-34-22v52z" fill="#fff3d9"/><path d="M150 108h48l-7 17h-34z" fill="#3b1610"/><ellipse class="hull" cx="178" cy="78" rx="108" ry="35"/><path d="M72 84a108 35 0 0 0 212 0q-106 22-212 0z" fill="#3b1610" opacity=".25"/><text x="178" y="84" text-anchor="middle" font-size="20" font-weight="700" fill="#fff"></text></g>
+  <g id="l-c3"><path class="c3" d="M0 300q150-70 330-20t380-14 490 10v120H0z"/></g>${mirrored('l-c3')}
   <g transform="translate(404 206)"><path d="M0 70V20h20v50zM20 70V44l26-12 26 12v26z" fill="#fff3d9"/><path d="M-3 20q-3-12 8-17 3-3 5-17 2 14 5 17 11 5 8 17z" fill="#8a4a35"/><path d="M18 46l28-15 28 15z" fill="#a83a22"/></g>
-  <path class="c4" d="M0 340q300-26 600-8t600-4v132H0z"/>
-  <path d="M0 366h1200v94H0z" fill="#e0bd8d"/><path d="M0 366h1200v7H0z" fill="#c49a66"/>
+  <g id="l-c4"><path class="c4" d="M0 340q300-26 600-8t600-4v132H0z"/></g>${mirrored('l-c4')}
+  <path d="M-1200 366h3600v94h-3600z" fill="#e0bd8d"/><path d="M-1200 366h3600v7h-3600z" fill="#c49a66"/>
   ${['werk', 'halle', 'export', 'kette', 'garten', 'kiosk'].map((k) => `<g data-for="${k}">${OBJECTS[k]}</g>`).join('')}
   <g data-for="stand"><path d="M364 ${y}V262" stroke="#57251a" stroke-width="5"/><path d="M316 276q48-52 96 0z" fill="#ffd23f"/><path d="M348 276q0-26 16-39 16 13 16 39z" fill="#d3202f"/><path d="M326 330h76v9h-76zM332 339v30M396 339v30" fill="#8a4a35" stroke="#8a4a35" stroke-width="5"/><use href="#b" x="338" y="300" width="9" height="30"/><use href="#b" x="352" y="300" width="9" height="30"/><use href="#b" x="378" y="300" width="9" height="30"/></g>
   <g class="queue">${person(306, 376, '#6d8a2c', '#3b1610')}${person(272, 380, '#d3202f', '#c98a2b')}${person(236, 376, '#8a4a35', '#f1e2cd')}${person(200, 380, '#ffd23f', '#57251a')}</g>
@@ -61,10 +67,10 @@ export function createScene(svg, reduced) {
   ${tank(428, 'cola', '#8a3a1c', '#3b1610')}${tank(518, 'orange', '#ff9d1f', '#a34a05')}
   <path d="M468 208v-22h90v22M513 186v-14h110v40" fill="none" stroke="#8a4a35" stroke-width="9" stroke-linejoin="round"/>
   <g data-for="markt">${OBJECTS.markt}</g>
-  <g class="belt"><path d="M0 ${BELT_Y}h1200v12H0z" fill="#57251a"/><path d="M0 ${BELT_Y}h1200v4H0z" fill="#8a4a35"/><path d="M0 ${BELT_Y + 12}h1200v46H0z" fill="#3b1610" opacity=".16"/><path class="rollers" d="M-40 ${BELT_Y + 8}H1240" stroke="#f1e2cd" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 40"/></g>
-  <g class="bottles">${'<use href="#b" width="17" height="56"/>'.repeat(20)}</g>
+  <g class="belt"><path d="M-1200 ${BELT_Y}h3600v12h-3600z" fill="#57251a"/><path d="M-1200 ${BELT_Y}h3600v4h-3600z" fill="#8a4a35"/><path d="M-1200 ${BELT_Y + 12}h3600v46h-3600z" fill="#3b1610" opacity=".16"/><path class="rollers" d="M-1200 ${BELT_Y + 8}H2400" stroke="#f1e2cd" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 40"/></g>
+  <g class="bottles">${'<use href="#b" width="17" height="56"/>'.repeat(40)}</g>
   <g id="hero"><ellipse cx="640" cy="404" rx="50" ry="9" fill="#3b1610" opacity=".35"/><use href="#b" x="596" y="106" width="88" height="296"/></g>
-  <g class="snow" fill="#fff">${Array.from({ length: 46 }, (_, i) => `<circle cx="${(i * 263) % 1200}" cy="${(i * 97) % 360}" r="${2 + (i % 3)}"/>`).join('')}</g>
+  <g class="snow" fill="#fff">${Array.from({ length: 90 }, (_, i) => `<circle cx="${(i * 263) % WIDE + WIDE_X}" cy="${(i * 97) % 360}" r="${2 + (i % 3)}"/>`).join('')}</g>
   <g class="pops"></g>
   <g class="talk"><rect rx="12" height="38" fill="#fff"/><path d="M0 0l10 16 12-16z" fill="#fff"/><text font-size="17" font-weight="600" fill="#3b1610"></text></g>`;
 
@@ -77,6 +83,13 @@ export function createScene(svg, reduced) {
   let offset = 0;
   let talkLeft = 0;
   let lastSeason = -1;
+
+  const fit = () => {
+    const width = Math.min(WIDE, Math.max(1200, 460 * svg.clientWidth / Math.max(1, svg.clientHeight)));
+    svg.setAttribute('viewBox', `${600 - width / 2} 0 ${width} 460`);
+  };
+  new ResizeObserver(fit).observe(svg);
+  fit();
 
   return {
     hero: $('#hero'),
@@ -100,6 +113,12 @@ export function createScene(svg, reduced) {
         COLOURS[now].forEach((c, i) => $('.c' + i).setAttribute(i < 2 ? 'stop-color' : 'fill', c));
         $('.snow').style.display = now === 3 ? '' : 'none';
       }
+      const rival = s.attack && RIVALS.find((r) => r.id === s.attack.rival);
+      $('.blimp').style.display = rival ? '' : 'none';
+      if (rival) {
+        $('.hull').setAttribute('fill', rival.colour);
+        $('.blimp text').textContent = rival.name;
+      }
       const p = seasonProgress(s);
       $('.sun').setAttribute('transform', `translate(${(p - 0.5) * 260} ${(p - 0.5) ** 2 * 150})`);
     },
@@ -107,13 +126,17 @@ export function createScene(svg, reduced) {
     /** Bewegung, jedes Bild. */
     animate(s, dt, t) {
       const rate = production(s);
-      const visible = rate > 0 ? Math.min(bottles.length, 3 + Math.floor(Math.log2(1 + rate) * 1.6)) : 0;
+      const visible = rate > 0 ? Math.min(bottles.length, 2 * (3 + Math.floor(Math.log2(1 + rate) * 1.6))) : 0;
       if (!reduced) offset += dt * (rate > 0 ? Math.min(150, 30 + 14 * Math.log2(1 + rate)) : 0);
-      const gap = 1260 / Math.max(1, visible);
+      const gap = WIDE / Math.max(1, visible);
       bottles.forEach((b, i) => {
         b.style.display = i < visible ? '' : 'none';
-        if (i < visible) b.setAttribute('transform', `translate(${((offset + i * gap) % 1260) - 40} ${BELT_Y - 56})`);
+        if (i < visible) b.setAttribute('transform', `translate(${((offset + i * gap) % WIDE) + WIDE_X} ${BELT_Y - 56})`);
       });
+      if (s.attack) {
+        const done = 1 - s.attack.left / ATTACKS.find((a) => a.id === s.attack.type).seconds;
+        $('.blimp').setAttribute('transform', `translate(${reduced ? 420 : done * 1150 - 60} -14)`);
+      }
       $('.rollers').setAttribute('stroke-dashoffset', -offset % 40);
       if (!reduced) {
         if (lastSeason === 3) for (const [i, c] of [...$('.snow').children].entries()) c.setAttribute('transform', `translate(${Math.sin(t + i) * 12} ${((t * (24 + i % 5 * 6) + i * 97) % 380) - (i * 97) % 360})`);

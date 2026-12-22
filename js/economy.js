@@ -1,12 +1,13 @@
 // Reine Spiellogik: kein DOM, kein Speicher. Zufall kommt als rng von außen, damit Tests reproduzierbar sind.
 import {
-  PRODUCERS, CHANNELS, UPGRADES, SEASONS, EVENTS, GOALS, BUYERS,
+  PRODUCERS, CHANNELS, UPGRADES, SEASONS, EVENTS, GOALS, BUYERS, RIVALS, ATTACKS,
   COST_GROWTH, BASE_INGREDIENT_COST, SEASON_SECONDS,
 } from './data.js';
 
 export const AD_SECONDS = 30;
 export const AD_COOLDOWN = 90;
 export const ORDER_SECONDS = 40;
+const SHARE_INERTIA = 60; // Sekunden, in denen Kunden größtenteils umgewöhnt sind
 const MAX_OFFLINE_SECONDS = 4 * 3600;
 const OFFLINE_EFFICIENCY = 0.5;
 
@@ -15,7 +16,7 @@ const ITEMS = [...PRODUCERS, ...CHANNELS];
 
 export function newGame() {
   return {
-    version: 1,
+    version: 2,
     company: 'Mein Spezi-Werk',
     money: 0, stock: 0, time: 0,
     price: 1, mix: 50,
@@ -26,13 +27,20 @@ export function newGame() {
     sold: 0, earned: 0, clicks: 0, ads: 0, orders: 0,
     adLeft: 0, adCooldown: 0,
     event: null, order: null, nextEvent: 50, nextOrder: 75,
+    // Marktanteile von 0 bis 1. rivals bleibt null, bis der erste Kiosk die Konkurrenz weckt.
+    share: 1, rivals: null, takeovers: 0, attack: null, nextAttack: 45,
   };
 }
+
+// Position der Ziele aus Version 1 in der heutigen Liste
+const GOALS_V1 = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 17, 18];
 
 /** Ergänzt fehlende Felder, damit ältere Spielstände nach Updates weiter laden. */
 export function loadGame(raw) {
   if (!raw || typeof raw !== 'object' || !Number.isFinite(raw.money)) return newGame();
   const s = { ...newGame(), ...raw };
+  if (raw.version === 1) s.goal = GOALS_V1[raw.goal] ?? 0;
+  s.version = 2;
   s.own = { ...raw.own };
   s.upgrades = (raw.upgrades || []).filter((id) => UPGRADES.some((u) => u.id === id));
   return s;
@@ -61,9 +69,14 @@ export const storage = (s) => (100 + 30 * production(s)) * multiplier(s, 'storag
 export const appeal = (s) => clamp(1.3 - ((s.mix - s.taste) / 20) ** 2, 0.35, 1.3);
 export const priceFactor = (s) => Math.exp(-1.1 * (s.price / multiplier(s, 'worth') - 1));
 
+/** 1 bei einem Viertel des Marktes, 2,2 beim Monopol. */
+export const shareFactor = (s) => (s.rivals ? 0.6 + 1.6 * s.share : 1);
+const attackOf = (s) => s.attack && ATTACKS.find((a) => a.id === s.attack.type);
+
 export function demand(s) {
   return sumRates(s, CHANNELS) * multiplier(s, 'demand') * appeal(s) * priceFactor(s)
-    * season(s).demand * (s.adLeft > 0 ? 2 : 1);
+    * season(s).demand * (s.adLeft > 0 ? 2 : 1)
+    * shareFactor(s) * (attackOf(s)?.demand ?? 1);
 }
 
 export const profitRate = (s) => Math.min(s.stock > 1 ? Infinity : production(s), demand(s)) * margin(s);
@@ -151,7 +164,72 @@ function workOnOrder(s, dt, news) {
   }
 }
 
+export const activeRivals = (s) => (s.rivals ? RIVALS.filter((r) => r.id in s.rivals) : []);
+
+export function canTakeOver(s, id) {
+  const r = RIVALS.find((x) => x.id === id);
+  if (!s.rivals || !(id in s.rivals)) return 'weg';
+  if (s.share < s.rivals[id]) return 'anteil';
+  return s.money < r.cost ? 'geld' : 'ja';
+}
+
+/** Die Kundschaft der übernommenen Firma wechselt komplett zum Spieler. */
+export function takeOver(s, id) {
+  if (canTakeOver(s, id) !== 'ja') return false;
+  s.money -= RIVALS.find((x) => x.id === id).cost;
+  s.share += s.rivals[id];
+  delete s.rivals[id];
+  s.takeovers++;
+  if (s.attack?.rival === id) s.attack = null;
+  return true;
+}
+
+export const counterCost = (s) => Math.round(adCost(s) * 0.6);
+
+/** Beendet einen Angriff und holt dem Angreifer bis zu drei Prozentpunkte ab. */
+export function counter(s) {
+  const cost = counterCost(s);
+  if (!s.attack || s.money < cost) return false;
+  s.money -= cost;
+  const gain = Math.min(0.03, s.rivals[s.attack.rival] / 2);
+  s.rivals[s.attack.rival] -= gain;
+  s.share += gain;
+  s.attack = null;
+  return true;
+}
+
+function runMarket(s, dt, rng, news) {
+  if (!s.rivals) {
+    if (!owned(s, 'kiosk')) return;
+    s.share = 0.25;
+    s.rivals = Object.fromEntries(RIVALS.map((r) => [r.id, 0.25]));
+    news.push({ type: 'event', text: 'Dein Kiosk fällt auf. Die Konkurrenz nimmt dich ab jetzt ernst.' });
+  }
+  const rivals = activeRivals(s);
+  if (!rivals.length) { s.share = 1; return; }
+
+  // Kunden wandern langsam dorthin, wo Rezept, Preis und Werbung am meisten ziehen.
+  const pull = rivals.map((r) => r.pull * (s.attack?.rival === r.id ? attackOf(s).pull : 1));
+  const own = appeal(s) * priceFactor(s) * (s.adLeft > 0 ? 1.5 : 1);
+  const total = pull.reduce((a, b) => a + b, own);
+  const step = Math.min(1, dt / SHARE_INERTIA);
+  s.share += (own / total - s.share) * step;
+  rivals.forEach((r, i) => { s.rivals[r.id] += (pull[i] / total - s.rivals[r.id]) * step; });
+
+  if (s.attack) {
+    s.attack.left -= dt;
+    if (s.attack.left <= 0) s.attack = null;
+  } else if ((s.nextAttack -= dt) <= 0) {
+    const r = rivals[Math.floor(rng() * rivals.length)];
+    const a = ATTACKS[Math.floor(rng() * ATTACKS.length)];
+    s.attack = { rival: r.id, type: a.id, left: a.seconds };
+    s.nextAttack = 60 + rng() * 50;
+    news.push({ type: 'attack', text: `${r.name} greift an!` });
+  }
+}
+
 export function goalValue(s, metric) {
+  if (metric === 'share') return s.rivals ? Math.round(s.share * 100) : 0;
   return metric.startsWith('own:') ? owned(s, metric.slice(4)) : s[metric];
 }
 
@@ -175,6 +253,8 @@ export function tick(s, dt, rng = Math.random) {
     news.push({ type: 'season', text: `${season(s).name}: Der Geschmack der Kunden wandelt sich.` });
   }
   s.taste += clamp(s.tasteTarget - s.taste, -dt, dt);
+
+  runMarket(s, dt, rng, news);
 
   s.stock = Math.max(s.stock, Math.min(storage(s), s.stock + production(s) * dt));
   if (s.order) workOnOrder(s, dt, news);
@@ -218,7 +298,7 @@ export function tick(s, dt, rng = Math.random) {
 /** Verdienst während der Abwesenheit: halbe Leistung, höchstens vier Stunden, ohne Ereignisse und Werbung. */
 export function applyOffline(s, seconds) {
   const secs = clamp(seconds || 0, 0, MAX_OFFLINE_SECONDS);
-  const calm = { ...s, event: null, adLeft: 0 };
+  const calm = { ...s, event: null, adLeft: 0, attack: null };
   const n = Math.min(production(calm), demand(calm)) * secs * OFFLINE_EFFICIENCY;
   const profit = Math.max(0, n * margin(calm));
   s.money += profit;
