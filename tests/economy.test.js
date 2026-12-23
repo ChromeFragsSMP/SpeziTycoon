@@ -247,3 +247,22 @@ test('das Spiel ist in vernünftiger Zeit durchspielbar', () => {
     assert.ok(times.at(-1) > 40 * 60, 'nicht in ein paar Minuten vorbei');
   }
 });
+
+test('Ratgeber nennt den Engpass und einen bekannten Kauf', () => {
+  const s = E.newGame();
+  assert.equal(E.bottleneck(s), 'produce');
+  assert.deepEqual(E.known(s, PRODUCERS).map((p) => p.id), ['topf']);
+  assert.equal(E.bestBuy(s, PRODUCERS).id, 'topf');
+  s.own.linie = 3;
+  s.mix = s.taste;
+  assert.equal(E.bottleneck(s), 'sell');
+  assert.equal(E.known(s, PRODUCERS).at(-1).id, 'halle');
+  assert.ok(E.known(s, CHANNELS).includes(E.bestBuy(s, CHANNELS)));
+  s.money = 1e18;
+  for (const p of PRODUCERS) s.own[p.id] = 20;
+  assert.ok(E.unitRate(s, E.bestBuy(s, PRODUCERS)) > E.production(s) * 0.01, 'keine Kleinigkeiten für Großkonzerne');
+  s.mix = s.taste > 50 ? 0 : 100;
+  assert.equal(E.bottleneck(s), 'recipe');
+  s.price = 0;
+  assert.equal(E.bottleneck(s), 'price');
+});

@@ -380,3 +380,32 @@ export function applyOffline(s, seconds) {
   s.sold += n;
   return { seconds: secs, bottles: n, profit };
 }
+
+// ---------- Ratgeber ----------
+/** Alles bis eine Stufe über dem Größten, was man schon besitzt. */
+export function known(s, list) {
+  const last = list.findLastIndex((item) => owned(s, item.id));
+  return list.slice(0, last + 2);
+}
+
+/** Wo es gerade klemmt: 'price', 'recipe', 'produce', 'sell' oder 'improve', wenn alles rund läuft. */
+export function bottleneck(s) {
+  const prod = production(s);
+  const dem = demand(s);
+  if (margin(s) <= 0) return 'price';
+  if (prod > 0 && appeal(s) < 0.8) return 'recipe';
+  if (prod < dem * 0.95) return 'produce';
+  return dem < prod * 0.95 ? 'sell' : 'improve';
+}
+
+/** Meiste Leistung fürs Geld unter dem, was in einer Minute bezahlbar ist und spürbar etwas bringt. */
+export function bestBuy(s, list) {
+  const budget = s.money + 60 * Math.max(0, profitRate(s));
+  const items = known(s, list);
+  const inReach = items.filter((item) => priceOf(s, item.id) <= budget);
+  const value = (item) => unitRate(s, item) / priceOf(s, item.id);
+  if (!inReach.length) return items.reduce((a, b) => (priceOf(s, b.id) < priceOf(s, a.id) ? b : a));
+  const noticeable = inReach.filter((item) => unitRate(s, item) > sumRates(s, list) * 0.01);
+  if (!noticeable.length) return inReach.reduce((a, b) => (unitRate(s, b) > unitRate(s, a) ? b : a));
+  return noticeable.reduce((a, b) => (value(b) > value(a) ? b : a));
+}

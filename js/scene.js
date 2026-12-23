@@ -132,6 +132,8 @@ export function createScene(svg, wrap, reduced, { onPick, onHero }) {
   let first = true;
   let scale = 1;
   let zoom = 1;
+  let hovered = null;
+  let selected = null;
 
   // ---------- Ausschnitt, Zoom, Verschieben ----------
   function fit(focusX = 0.5, focusY = 0.5) {
@@ -183,6 +185,8 @@ export function createScene(svg, wrap, reduced, { onPick, onHero }) {
     if (id === 'hero') onHero(); else if (id) onPick(id);
   });
 
+  svg.addEventListener('pointerover', (e) => { hovered = e.pointerType === 'mouse' ? e.target.closest('.plot')?.dataset.id : null; });
+
   const bounce = (node) => {
     if (reduced || !node) return;
     node.body.style.transformBox = 'fill-box';
@@ -195,7 +199,7 @@ export function createScene(svg, wrap, reduced, { onPick, onHero }) {
 
   return {
     /** Zeigt Besitz, Rezept, Standort und Jahreszeit. Zeichnet nur neu, was sich geändert hat. */
-    sync(s, seen, affordable) {
+    sync(s, seen, tip) {
       const now = SEASONS.indexOf(season(s));
       const land = LANDS[s.place];
       const leaf = LEAVES[now];
@@ -236,11 +240,11 @@ export function createScene(svg, wrap, reduced, { onPick, onHero }) {
           if (!first) bounce(node);
         }
         const l = labels[id];
-        const text = n ? String(n) : '';
-        const tone = affordable.has(id) ? 'can' : '';
+        const tone = id === tip;
+        const text = tone ? 'Tipp' : n && (id === hovered || id === selected) ? String(n) : '';
         if (l.key !== text + tone) {
           l.key = text + tone;
-          l.g.style.display = n ? '' : 'none';
+          l.g.style.display = text ? '' : 'none';
           l.text.textContent = text;
           const w = 18 + text.length * 9;
           l.rect.setAttribute('width', w);
@@ -331,6 +335,7 @@ export function createScene(svg, wrap, reduced, { onPick, onHero }) {
 
     /** Markiert das Grundstück, das gerade betrachtet wird. */
     select(id) {
+      selected = id;
       for (const key of ITEM_IDS) nodes[key].g.classList.toggle('chosen', key === id);
     },
 

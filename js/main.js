@@ -65,15 +65,22 @@ function buyUpgrade(u) {
   render();
   scene.show(spotOf(u.id), 'Neu!');
 }
-// Nur bis zur nächsten unbekannten Stufe zeigen, damit es etwas zu entdecken gibt.
-const isKnown = (list, i) => i < 2 || [i, i - 1, i - 2].some((k) => E.owned(state, list[k].id));
+// Bei jedem Anzeigen neu bestimmt: Engpass, empfohlener Kauf und die nächsten Verbesserungen
+const TIPS = {
+  price: ['run', 'Du verkaufst mit Verlust. Heb den Preis an.'],
+  recipe: ['run', 'Das Rezept trifft den Geschmack nicht mehr.'],
+  produce: ['produce', 'Kunden wollen mehr, als du abfüllst.'],
+  sell: ['sell', 'Du füllst mehr ab, als du verkaufst.'],
+  improve: ['improve', 'Alles läuft rund. Zeit für Verbesserungen.'],
+};
+let advice = { need: 'produce', item: null };
+let nextUpgrades = [];
 
 for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 'sell', 'Verkäufe']]) {
-  list.forEach((item, i) => {
+  list.forEach((item) => {
     const c = addCard($(box).querySelector('.list'), item.name, '', () => {
       buyItem(item);
     });
-    c.d.textContent = `+${num(item.rate, 1)} ${unit} pro s. ${item.desc}`;
     const track = document.createElement('i');
     const fillEl = document.createElement('u');
     track.append(fillEl);
@@ -81,13 +88,13 @@ for (const [list, box, unit] of [[PRODUCERS, 'produce', 'Flaschen'], [CHANNELS, 
     cards.push(() => {
       const n = amountFor(item.id);
       const cost = E.priceOf(state, item.id, n);
-      c.el.hidden = !isKnown(list, i);
+      c.el.hidden = !E.known(state, list).includes(item);
+      c.el.classList.toggle('tip', advice.item === item);
       const own = E.owned(state, item.id);
       const goal = E.nextMilestone(state, item.id);
-      c.n.textContent = own || '';
-      const text = own && goal
-        ? `+${num(E.unitRate(state, item), 1)} ${unit} pro s. Verdopplung ab ${goal} Stück.`
-        : `+${num(E.unitRate(state, item), 1)} ${unit} pro s. ${item.desc}`;
+      const count = own ? own + (goal ? `<small>/ ${goal}</small>` : '') : '';
+      if (c.n.innerHTML !== count) c.n.innerHTML = count;
+      const text = `+${num(E.unitRate(state, item), 1)} ${unit} pro s${own ? '' : `. ${item.desc}`}`;
       if (c.d.textContent !== text) c.d.textContent = text;
       track.hidden = !own || !goal;
       fillEl.style.transform = `scaleX(${goal ? own / goal : 1})`;
@@ -107,8 +114,7 @@ for (const u of UPGRADES) {
   c.cost.style.gridRow = '1 / 3';
   c.cost.style.gridColumn = 2;
   cards.push(() => {
-    const next = UPGRADES.filter((x) => !state.upgrades.includes(x.id)).slice(0, 10);
-    c.el.hidden = !next.includes(u);
+    c.el.hidden = !nextUpgrades.includes(u);
     c.el.disabled = state.money < u.cost;
   });
 }
@@ -253,10 +259,9 @@ const upgradeFor = (item) => UPGRADES.find((u) => u.mul?.['item:' + item.id]);
 $('inspectClose').onclick = () => { pick(null); $('fill').focus({ preventScroll: true }); };
 $('inspectBuy').onclick = () => { buyItem(chosen); render(); };
 $('inspectUp').onclick = () => buyUpgrade(upgradeFor(chosen));
-const zoom = (f) => { const z = scene.zoomBy(f); $('zoomOut').disabled = z <= 1; $('zoomIn').disabled = z >= 3; };
+const zoom = (f) => { const z = scene.zoomBy(f); $('zoomOut').hidden = z <= 1; $('zoomIn').disabled = z >= 3; };
 $('zoomIn').onclick = () => zoom(1.5);
-$('zoomOut').onclick = () => zoom(1 / 1.5);
-new ResizeObserver(([e]) => document.documentElement.style.setProperty('--controls', e.target.offsetHeight + 'px')).observe(document.querySelector('.controls'));
+$('zoomOut').onclick = () => { zoom(1 / 1.5); if ($('zoomOut').hidden) $('zoomIn').focus({ preventScroll: true }); };
 
 $('company').oninput = (e) => { state.company = e.target.value; };
 $('company').onchange = (e) => { if (!e.target.value.trim()) e.target.value = state.company = E.newGame().company; };
@@ -277,10 +282,19 @@ for (const b of document.querySelectorAll('[data-amount]')) {
   };
 }
 function showTab(tab) {
-  document.querySelector('main').dataset.show = tab;
-  document.querySelector('.shop').dataset.show = tab;
+  const shop = document.querySelector('.shop');
+  if (shop.dataset.show === tab) return;
+  shop.dataset.show = tab;
+  shop.scrollTop = 0;
   for (const x of document.querySelectorAll('[data-tab]')) x.setAttribute('aria-pressed', x.dataset.tab === tab);
+  // Am Handy scrollt die ganze Seite: neue Liste von oben zeigen
+  const above = shop.getBoundingClientRect().top - document.querySelector('nav').getBoundingClientRect().bottom;
+  if (above < 0) scrollBy(0, above);
 }
+$('tip').onclick = () => {
+  showTab(TIPS[advice.need][0]);
+  document.querySelector('.item.tip')?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+};
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
 $('sound').onclick = () => {
   if (audio) { audio.close(); audio = null; } else { try { audio = new AudioContext(); } catch { /* ohne Ton spielbar */ } }
@@ -344,11 +358,12 @@ function render() {
   const m = E.margin(s);
   set('priceOut', `${NF[2].format(s.price)} €, davon ${NF[2].format(m)} € Gewinn`);
 
-  const top = Math.max(prod, dem, 0.1);
   set('prod', perSec(prod));
   set('dem', perSec(dem));
-  bar('prodBar', prod / top);
-  bar('demBar', dem / top);
+  const need = E.bottleneck(s);
+  const list = { produce: PRODUCERS, sell: CHANNELS }[need];
+  advice = { need, item: list ? E.bestBuy(s, list) : null };
+  set('tipText', prod ? TIPS[need][1] : 'Fülle Flaschen ab, bis es für den Einkochtopf reicht.');
 
   const cost = E.adCost(s);
   $('ad').disabled = s.adCooldown > 0 || s.money < cost;
@@ -376,14 +391,14 @@ function render() {
     $('counterBtn').disabled = s.money < price;
   }
 
-  $('flavours').hidden = $('flavoursTab').hidden = !E.owned(s, 'kiosk') && s.flavours.length < 2;
-  $('places').hidden = $('placesTab').hidden = !E.owned(s, 'halle') && s.places.length < 2 && !s.stocks;
+  $('flavours').hidden = !E.owned(s, 'kiosk') && s.flavours.length < 2;
+  $('places').hidden = !E.owned(s, 'halle') && s.places.length < 2 && !s.stocks;
   const gain = E.stocksOnOffer(s);
   $('ipoBtn').disabled = !gain;
   set('ipoBtn', gain ? `${num(gain)} Aktien ausgeben` : 'Noch nicht möglich');
   set('ipoText', `${s.stocks ? `Du hältst ${num(s.stocks)} Aktien: Produktion und Nachfrage +${num(s.stocks * E.STOCK_BONUS * 100)} %. ` : ''}Ein Börsengang startet die Firma neu und bringt Aktien, die Produktion und Nachfrage dauerhaft um je ${E.STOCK_BONUS * 100} % steigern.${gain ? '' : ` Möglich ab ${eur(E.IPO_FROM)} Gewinn.`}`);
 
-  $('market').hidden = $('marketTab').hidden = !s.rivals;
+  $('market').hidden = !s.rivals;
   if (s.rivals) {
     for (const b of shareBars) {
       const share = b.id ? s.rivals[b.id] ?? 0 : s.share;
@@ -397,11 +412,18 @@ function render() {
   const g = GOALS[s.goal];
   const v = g ? E.goalValue(s, g.metric) : 1;
   set('goalText', g ? g.text : 'Alle Ziele erreicht. Du bist Spezi-Baron.');
-  set('goalInfo', g ? `${num(Math.floor(v))} von ${num(g.target)}, Prämie ${eur(g.reward)}` : 'Der Betrieb läuft weiter, solange du magst.');
+  set('goalInfo', g ? `${num(Math.floor(v))} von ${num(g.target)}` : '');
   bar('goalBar', g ? v / g.target : 1);
 
   set('totals', `${num(Math.floor(s.sold))} Flaschen verkauft, ${eur(s.earned)} verdient.${storageOk ? '' : ' Achtung: Dieser Browser speichert den Spielstand nicht.'}`);
+  nextUpgrades = UPGRADES.filter((u) => !s.upgrades.includes(u.id)).slice(0, 6);
   for (const update of cards) update();
+
+  // Punkt am Reiter: dort wartet etwas Einmaliges, das jetzt geht
+  const mark = (tab, on) => document.querySelector(`[data-tab=${tab}]`).classList.toggle('new', on);
+  mark('improve', nextUpgrades.some((u) => s.money >= u.cost));
+  mark('run', !$('flavours').hidden && FLAVOURS.some((f) => !s.flavours.includes(f.id) && s.money >= f.cost));
+  mark('firm', RIVALS.some((r) => E.canTakeOver(s, r.id) === 'ja') || (!$('places').hidden && PLACES.some((p) => !s.places.includes(p.id) && s.money >= p.cost)));
 
   $('inspect').hidden = !chosen;
   if (chosen) {
@@ -418,8 +440,7 @@ function render() {
     if (u) set('inspectUp', `${u.name}: ${eur(u.cost)}`);
     $('inspectUp').disabled = !u || s.money < u.cost;
   }
-  const known = new Set([PRODUCERS, CHANNELS].flatMap((list) => list.filter((_, i) => isKnown(list, i)).map((x) => x.id)));
-  scene.sync(s, known, new Set(ITEMS.filter((x) => s.money >= E.priceOf(s, x.id)).map((x) => x.id)));
+  scene.sync(s, new Set([PRODUCERS, CHANNELS].flatMap((x) => E.known(s, x)).map((x) => x.id)), advice.item?.id);
   const now = SEASONS.indexOf(E.season(s));
   if (now !== artSeason) paintArt(artSeason = now);
 }
@@ -457,7 +478,7 @@ function frame(now) {
   const dt = Math.min(elapsed, 0.1);
   scene.animate(state, dt, now / 1000);
   if (tickerLeft > 0 && (tickerLeft -= dt) <= 0) $('ticker').textContent = '';
-  if ((reviewIn -= dt) <= 0) { reviewIn = 7 + Math.random() * 5; if (state.sold > 5) scene.say(E.review(state)); }
+  if ((reviewIn -= dt) <= 0) { reviewIn = 14 + Math.random() * 10; if (state.sold > 5) scene.say(E.review(state)); }
   if ((renderIn -= dt) <= 0) { renderIn = 0.1; render(); }
   if ((saveIn -= dt) <= 0) { saveIn = 5; save(); }
   requestAnimationFrame(frame);

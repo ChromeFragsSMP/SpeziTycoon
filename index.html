@@ -5,8 +5,8 @@
 <title>Spezi Tycoon</title>
 <meta name="claude:search" content="A German-language tycoon and idle clicker browser game about running your own cola-orange soda company. Fill bottles by hand, buy machines and sales channels, tune recipe and price, run ads, take bulk orders, and fight and buy up three rival companies. Later come soda flavours, factory sites from Hamburg to the Moon, and a stock market restart. Orange 1970s look with an isometric factory map on which every machine, shop and upgrade appears.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="css/style.css?v=3f0c4fe45d">
-<script type="importmap">{"imports":{"./js/backdrops.js":"./js/backdrops.js?v=3f0c4fe45d","./js/buildings.js":"./js/buildings.js?v=3f0c4fe45d","./js/data.js":"./js/data.js?v=3f0c4fe45d","./js/economy.js":"./js/economy.js?v=3f0c4fe45d","./js/iso.js":"./js/iso.js?v=3f0c4fe45d","./js/main.js":"./js/main.js?v=3f0c4fe45d","./js/scene.js":"./js/scene.js?v=3f0c4fe45d"}}</script>
+<link rel="stylesheet" href="css/style.css?v=1e17b2370d">
+<script type="importmap">{"imports":{"./js/backdrops.js":"./js/backdrops.js?v=1e17b2370d","./js/buildings.js":"./js/buildings.js?v=1e17b2370d","./js/data.js":"./js/data.js?v=1e17b2370d","./js/economy.js":"./js/economy.js?v=1e17b2370d","./js/iso.js":"./js/iso.js?v=1e17b2370d","./js/main.js":"./js/main.js?v=1e17b2370d","./js/scene.js":"./js/scene.js?v=1e17b2370d"}}</script>
 </head>
 <body>
 <header>
@@ -25,7 +25,7 @@
       <div class="map" id="map"><svg id="scene" aria-hidden="true"></svg></div>
       <div class="season"><b id="season"></b><i><u id="seasonBar"></u></i></div>
       <p class="ticker" id="ticker" role="status"></p>
-      <div class="zoom"><button id="zoomIn" aria-label="Karte vergrößern">+</button><button id="zoomOut" aria-label="Karte verkleinern" disabled>−</button></div>
+      <div class="zoom"><button id="zoomIn" aria-label="Karte vergrößern">+</button><button id="zoomOut" aria-label="Karte verkleinern" hidden>−</button></div>
       <button id="fill" class="big">Flasche abfüllen <small id="fillInfo"></small></button>
       <div class="inspect" id="inspect" hidden>
         <button id="inspectClose" aria-label="Schließen">×</button>
@@ -47,81 +47,72 @@
     <button id="counterBtn"></button>
   </section>
     </div>
-  <section class="controls">
-    <div>
-      <h2>Rezept</h2>
-      <div class="slide mix"><span id="tasteZone" hidden></span><input type="range" id="mix" min="0" max="100" aria-label="Cola-Anteil in Prozent"></div>
-      <p><output id="mixOut"></output></p>
-    </div>
-    <div>
-      <h2>Preis pro Flasche</h2>
-      <div class="slide"><input type="range" id="price" min="0.4" max="3.5" step="0.05" aria-label="Preis pro Flasche in Euro"></div>
-      <p><output id="priceOut"></output></p>
-    </div>
-    <div>
-      <h2>Auslastung</h2>
-      <dl class="load">
-        <div><dt>Produktion</dt><dd id="prod"></dd><i><u id="prodBar"></u></i></div>
-        <div><dt>Nachfrage</dt><dd id="dem"></dd><i><u id="demBar"></u></i></div>
-      </dl>
-    </div>
-    <div>
-      <h2>Werbung</h2>
-      <button id="ad"></button>
-      <p id="adInfo"></p>
-    </div>
-  </section>
   </div>
 
   <div class="side">
-    <div class="goal"><h2>Nächstes Ziel</h2><p id="goalText"></p><i><u id="goalBar"></u></i><p id="goalInfo"></p></div>
-  <nav role="group" aria-label="Bereich">
-    <button data-tab="run" id="runTab" aria-pressed="false">Betrieb</button>
-    <button data-tab="produce" aria-pressed="true">Produktion</button>
-    <button data-tab="sell" aria-pressed="false">Vertrieb</button>
-    <button data-tab="improve" aria-pressed="false">Ausbau</button>
-    <button data-tab="market" id="marketTab" aria-pressed="false" hidden>Markt</button>
-    <button data-tab="flavours" id="flavoursTab" aria-pressed="false" hidden>Sorten</button>
-    <button data-tab="places" id="placesTab" aria-pressed="false" hidden>Standorte</button>
-  </nav>
-
-  <div class="shop" data-show="produce">
-    <div class="amount" role="group" aria-label="Kaufmenge">
-      <span>Kaufmenge</span>
-      <button data-amount="1" aria-pressed="true">1</button><button data-amount="10" aria-pressed="false">10</button><button data-amount="max" aria-pressed="false">Max.</button>
+    <div class="now">
+      <div class="goal"><p><b id="goalText"></b> <span id="goalInfo"></span></p><i><u id="goalBar"></u></i></div>
+      <button id="tip"><b id="tipText"></b><span>Produktion <em id="prod"></em> Nachfrage <em id="dem"></em></span></button>
     </div>
-    <section id="flavours" hidden>
-      <h2>Sorten</h2>
-      <div class="list"></div>
-    </section>
-    <section id="produce"><h2>Produktion</h2><div class="list"></div></section>
-    <section id="sell"><h2>Vertrieb</h2><div class="list"></div></section>
-    <section id="improve">
-      <h2>Verbesserungen</h2><div class="list"></div>
-    </section>
-    <section id="market" hidden>
-      <h2>Marktanteile</h2>
-      <div class="shares" id="shares"></div>
-      <div class="list"></div>
-    </section>
-    <section id="places" hidden>
-      <h2>Standorte</h2>
-      <div class="list"></div>
-      <div class="ipo" id="ipo">
-        <h2>Börsengang</h2>
-        <p id="ipoText"></p>
-        <button id="ipoBtn"></button>
+    <nav role="group" aria-label="Bereich">
+      <button data-tab="produce" aria-pressed="true">Produktion</button>
+      <button data-tab="sell" aria-pressed="false">Vertrieb</button>
+      <button data-tab="improve" aria-pressed="false">Ausbau</button>
+      <button data-tab="run" aria-pressed="false">Betrieb</button>
+      <button data-tab="firm" aria-pressed="false">Firma</button>
+    </nav>
+
+    <div class="shop" data-show="produce">
+      <div class="amount" role="group" aria-label="Kaufmenge">
+        <span>Kaufmenge</span>
+        <button data-amount="1" aria-pressed="true">1</button><button data-amount="10" aria-pressed="false">10</button><button data-amount="max" aria-pressed="false">Max.</button>
       </div>
-    </section>
-  </div>
-  <footer>
-  <p id="totals"></p>
-  <p><button id="sound" aria-pressed="false">Ton einschalten</button> <button id="reset">Neu anfangen</button></p>
-</footer>
+      <section data-panel="produce" id="produce" aria-label="Produktion"><div class="list"></div></section>
+      <section data-panel="sell" id="sell" aria-label="Vertrieb"><div class="list"></div></section>
+      <section data-panel="improve" id="improve" aria-label="Ausbau"><div class="list"></div></section>
+      <section data-panel="run" aria-label="Betrieb">
+        <div class="controls">
+          <h2>Rezept</h2>
+          <div class="slide mix"><span id="tasteZone" hidden></span><input type="range" id="mix" min="0" max="100" aria-label="Cola-Anteil in Prozent"></div>
+          <p><output id="mixOut"></output></p>
+          <h2>Preis pro Flasche</h2>
+          <div class="slide"><input type="range" id="price" min="0.4" max="3.5" step="0.05" aria-label="Preis pro Flasche in Euro"></div>
+          <p><output id="priceOut"></output></p>
+          <h2>Werbung</h2>
+          <button id="ad"></button>
+          <p id="adInfo"></p>
+        </div>
+        <div id="flavours" hidden>
+          <h2>Sorten</h2>
+          <div class="list"></div>
+        </div>
+      </section>
+      <section data-panel="firm" aria-label="Firma">
+        <div id="market" hidden>
+          <h2>Marktanteile</h2>
+          <div class="shares" id="shares"></div>
+          <div class="list"></div>
+        </div>
+        <div id="places" hidden>
+          <h2>Standorte</h2>
+          <div class="list"></div>
+          <div class="ipo" id="ipo">
+            <h2>Börsengang</h2>
+            <p id="ipoText"></p>
+            <button id="ipoBtn"></button>
+          </div>
+        </div>
+        <div class="about">
+          <h2>Bilanz</h2>
+          <p id="totals"></p>
+          <p><button id="sound" aria-pressed="false">Ton einschalten</button> <button id="reset">Neu anfangen</button></p>
+        </div>
+      </section>
+    </div>
   </div>
 </main>
 
 <dialog id="dialog"><h2></h2><p></p><form method="dialog"><button value="no" id="dlgNo"></button><button value="yes" id="dlgYes"></button></form></dialog>
-<script type="module" src="js/main.js?v=3f0c4fe45d"></script>
+<script type="module" src="js/main.js?v=1e17b2370d"></script>
 </body>
 </html>
